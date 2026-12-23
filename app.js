@@ -67,7 +67,9 @@ $('v-log').addEventListener('toggle', e => { const k = e.target.dataset?.k; if (
 // tab：have あつめた／want まわしたい。want は、リスト（wish）と、ラインナップだけ入れてまだ回していないガチャ
 let open = null, wopen = null, tab = 'have', shelfY = 0, just = null; // just：いま貼ったばかりの記録（ガチャと日付）
 const unspun = () => { const h = new Set([...spun(), ...S.wish.map(w => w.s)]); return Object.keys(lines).filter(s => !h.has(s)); };
-const cover = s => { const f = S.sheets[s]?.f || sorted().find(x => x.s === s && x.f)?.f; return `<button class="cv" data-open="${esc(s)}"><span class="ph" style="--c:${COL[hs(s) % 5]}">${f ? img(f, '') : ''}</span><b>${esc(s)}</b></button>`; };
+// まだ出ていないものの数。全部で何種類か分からなければ null
+const left = s => { const a = items(s), L = lines[s]?.items; return L?.length ? L.filter(n => !a.some(x => x.n === n)).length : totOf(s) ? Math.max(0, totOf(s) - a.length) : null; };
+const cover = s => { const f = S.sheets[s]?.f || sorted().find(x => x.s === s && x.f)?.f, l = left(s); return `<button class="cv" data-open="${esc(s)}"><span class="ph" style="--c:${COL[hs(s) % 5]}">${f ? img(f, '') : ''}</span>${tab === 'have' && l != null ? `<span class="tag${l ? '' : ' all'}">${l ? `あと${l}種` : 'コンプ！'}</span>` : ''}<b>${esc(s)}</b></button>`; };
 function covers(){ const q = plain($('bq')?.value || ''); const hit = s => plain(s).includes(q); $('shelf').innerHTML = (tab === 'have' ? spun().filter(hit).map(cover) : [...S.wish.slice().reverse().filter(w => hit(w.s)).map(w => `<button class="cv" data-w="${esc(w.id)}"><span class="ph" style="--c:${COL[hs(w.s) % 5]}">${w.f ? img(w.f, '') : ''}</span><b>${esc(w.s)}</b></button>`), ...unspun().filter(hit).map(cover)]).join('') || '<p class="sub">見つかりませんでした。</p>'; fill(); }
 function wishPage(w){ const L = lines[w.s]?.items, url = lines[w.s]?.url;
   return `<div class="sheet"><div class="top"><h2>${esc(w.s)}</h2>${w.p === '' ? '' : `<span class="cnt">${yen(w.p)}</span>`}</div>${w.memo ? `<p class="wm">${esc(w.memo)}</p>` : ''}
