@@ -54,9 +54,15 @@ const pop = h => { $('dlg').innerHTML = h + '<button class="c">とじる</button
 
 // ---------- 3つの面 ----------
 const iosTab = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
-function log(){ const g = {}; sorted().forEach(x => (g[x.d] = g[x.d] || []).push(x));
+// きろく：年 → 月 でまとめて、押すと開く。最初は、いちばん新しい月だけ開いておく。開け閉めは、アプリを閉じるまで覚えておく
+const opened = new Map();
+function log(){ const Y = new Map(), last = sorted()[0]?.d || '';
+  sorted().forEach(x => { const y = x.d.slice(0, 4), m = x.d.slice(0, 7); if (!Y.has(y)) Y.set(y, new Map()); const M = Y.get(y); if (!M.has(m)) M.set(m, []); M.get(m).push(x); });
+  const isOpen = k => opened.get(k) ?? last.startsWith(k), head = (t, l) => `<summary><b>${t}</b><span>${l.length}回・${yen(sum(l))}</span></summary>`;
+  const days = l => { const g = {}; l.forEach(x => (g[x.d] = g[x.d] || []).push(x)); return Object.keys(g).map(d => `<p class="day">${day(d)}</p>${g[d].map(x => `<button class="row" data-id="${esc(x.id)}">${sticker(x.n, x.f)}<span><b>${esc(x.n)}</b><span class="g">${esc(x.s)}</span></span><span class="y">${yen(x.p)}</span></button>`).join('')}`).join(''); };
   $('v-log').innerHTML = (iosTab ? '<p class="tip">先に、Safari の共有ボタンから「ホーム画面に追加」をして、ホーム画面のアイコンから使ってください。ここで書いた記録は、アイコンのほうには出ません。</p>' : '')
-   + (Object.keys(g).map(d => `<div class="sheet"><p class="day">${d.slice(0, 4) === today().slice(0, 4) ? '' : d.slice(0, 4) + '年'}${day(d)}</p>${g[d].map(x => `<button class="row" data-id="${esc(x.id)}">${sticker(x.n, x.f)}<span><b>${esc(x.n)}</b><span class="g">${esc(x.s)}</span></span><span class="y">${yen(x.p)}</span></button>`).join('')}</div>`).join('') || none); }
+   + ([...Y].map(([y, M]) => `<details class="yr" data-k="${y}"${isOpen(y) ? ' open' : ''}>${head(y + '年', [...M.values()].flat())}${[...M].map(([m, l]) => `<details class="sheet mo" data-k="${m}"${isOpen(m) ? ' open' : ''}>${head(+m.slice(5) + '月', l)}${days(l)}</details>`).join('')}</details>`).join('') || none); }
+$('v-log').addEventListener('toggle', e => { const k = e.target.dataset?.k; if (k){ opened.set(k, e.target.open); fill(); } }, true);
 // ずかん：表紙（台紙の写真と名前だけ）の一覧。押すと、そのガチャのページ（open）が開く
 let open = null, shelfY = 0;
 const cover = s => { const f = S.sheets[s]?.f || sorted().find(x => x.s === s && x.f)?.f; return `<button class="cv" data-open="${esc(s)}"><span class="ph" style="--c:${COL[hs(s) % 5]}">${f ? img(f, '') : ''}</span><b>${esc(s)}</b></button>`; };
@@ -130,7 +136,7 @@ $('form').onsubmit = async e => { e.preventDefault(); if (saving) return; const 
   saving = true; const now = Date.now(), ops = []; let pid = f.f; if (pid.startsWith('data:')){ pid = newId(); ops.push(['photos', pid, f.f]); }
   const x = { id: f.id || newId(), d: f.d, s, p: +f.p, n, f: pid, u: now };
   try { await commit(S => { if (!lines[s] && (+f.t || 0) !== (S.tot[s]?.n || 0) && (+f.t || f.id)) S.tot[s] = { n: +f.t || 0, u: now }; S.spins = f.id ? S.spins.map(y => y.id === x.id ? x : y) : S.spins.concat(x); }, ops);
-    if (f.id) show('log'); else { peta = s + '|' + n; open = s; shelfY = 0; show('book'); } } catch (x){ $('err').textContent = x.message; } saving = false; };
+    if (f.id) show('log'); else { opened.set(x.d.slice(0, 4), true); opened.set(x.d.slice(0, 7), true); peta = s + '|' + n; open = s; shelfY = 0; show('book'); } } catch (x){ $('err').textContent = x.message; } saving = false; };
 $('del').onclick = async () => { const b = $('del'); if (b.textContent === '消す'){ b.textContent = '本当に消す'; return; } const id = F.id;
   try { await commit(S => { S.spins = S.spins.filter(x => x.id !== id); S.del[id] = Date.now(); }); show('log'); } catch (x){ $('err').textContent = x.message; } };
 
