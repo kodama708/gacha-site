@@ -144,3 +144,6 @@ textarea.i{display:block;width:100%;margin-top:5px;padding:10px 12px;border:2px 
 .lg i{display:block;height:34px;border-radius:7px;margin-bottom:3px}
 .pv{border-radius:12px;padding:12px 14px;margin-top:10px;border:1.5px solid var(--line)}.pv b{display:block;font-weight:900;font-size:15px;line-height:1.4}.pv span{font-size:13px;color:var(--mute)}
 #dlg{max-height:calc(100dvh - 24px - env(safe-area-inset-top));overflow:hidden auto}
+/* ずかんの一覧：切り替えと検索は上に固定 */
+.hd{position:sticky;top:-4px;z-index:3;background:var(--desk);margin:-4px -14px 0;padding:4px 14px 12px}
+.hd .sw{margin:0}.hd #bq{margin:10px 0 0}
