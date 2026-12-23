@@ -153,14 +153,20 @@ $('v-book').onchange = async e => { const s = e.target.dataset.df, file = e.targ
 let saving = false;
 $('form').onsubmit = async e => { e.preventDefault(); if (saving) return; const f = F, s = f.s.trim(), n = f.n.trim();
   const er = !s ? 'ガチャの名前を入れてください。' : f.p === '' ? '金額を入れてください。' : !n ? '当たったものを入れてください。' : !f.d ? '回した日を入れてください。' : ''; $('err').textContent = er; if (er) return;
-  saving = true; const now = Date.now(), ops = []; let pid = f.f; if (pid.startsWith('data:')){ pid = newId(); ops.push(['photos', pid, f.f]); }
+  saving = true; const now = Date.now(), ops = [], was = left(s); let pid = f.f; if (pid.startsWith('data:')){ pid = newId(); ops.push(['photos', pid, f.f]); }
   const x = { id: f.id || newId(), d: f.d, s, p: +f.p, n, f: pid, u: now };
   try { await commit(S => { if (!lines[s] && (+f.t || 0) !== (S.tot[s]?.n || 0) && (+f.t || f.id)) S.tot[s] = { n: +f.t || 0, u: now }; S.spins = f.id ? S.spins.map(y => y.id === x.id ? x : y) : S.spins.concat(x);
       // 回したら、まわしたいリストから外す。写真は、台紙がまだなければ台紙に使う
       if (!f.id) for (const w of S.wish.filter(w => w.id === f.wid || plain(w.s) === plain(s))){ if (w.f && !S.sheets[s]) S.sheets[s] = { f: w.f, u: now }; S.wish = S.wish.filter(y => y !== w); S.del[w.id] = now; } }, ops);
-    if (f.id) show('log'); else { opened.set(x.d.slice(0, 4), true); opened.set(x.d.slice(0, 7), true); peta = s + '|' + n; open = s; just = { s, d: x.d }; wopen = null; tab = 'have'; shelfY = 0; show('book'); } } catch (x){ $('err').textContent = x.message; } saving = false; };
+    if (f.id) show('log'); else { opened.set(x.d.slice(0, 4), true); opened.set(x.d.slice(0, 7), true); peta = s + '|' + n; open = s; just = { s, d: x.d }; wopen = null; tab = 'have'; shelfY = 0; show('book'); if (left(s) === 0 && was !== 0) setTimeout(() => { if (view === 'book' && open === s) party(items(s).length); }, 750); } } catch (x){ $('err').textContent = x.message; } saving = false; };
 $('del').onclick = async () => { const b = $('del'); if (b.textContent === '消す'){ b.textContent = '本当に消す'; return; } const id = F.id;
   try { await commit(S => { S.spins = S.spins.filter(x => x.id !== id); S.del[id] = Date.now(); }); show('log'); } catch (x){ $('err').textContent = x.message; } };
+
+// ---------- コンプの演出 ----------
+// 最後の1種を貼った瞬間に1回だけ：紙吹雪 → 金のはんこ。押すとすぐ消える
+function party(n){ const c = ['#b94f69', '#f0b429', '#8fc0cd', '#7fb98a', '#e79aa8', '#a88fd0'], r = (a, b) => a + Math.random() * (b - a), d = document.createElement('div'); d.className = 'party'; d.setAttribute('role', 'status');
+  d.innerHTML = Array.from({ length: 48 }, (_, i) => `<i style="left:${r(0, 100).toFixed(1)}%;background:${c[i % 6]};width:${r(7, 12).toFixed(0)}px;height:${r(9, 18).toFixed(0)}px;--x:${r(-70, 70).toFixed(0)}px;--t:${r(400, 1100).toFixed(0)}deg;animation-duration:${r(1.5, 2.3).toFixed(2)}s;animation-delay:${r(0, .5).toFixed(2)}s${i % 3 ? '' : ';border-radius:50%'}"></i>`).join('') + `<b><span>コンプ！</span><small>全${n}種</small></b>`;
+  const end = () => d.remove(); d.onclick = end; document.body.append(d); setTimeout(end, 3000); }
 
 // ---------- まわしたいリスト ----------
 const wpic = () => { $('w-pic').innerHTML = (W.f ? sticker('写真', W.f) : '<span class="q">写真</span>') + `<span class="k">${W.f ? '写真を変える' : '写真をえらぶ'}</span>`; fill(); draft(); };
