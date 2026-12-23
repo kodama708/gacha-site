@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>ガチャ帳</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#c9e0e6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ガチャ帳">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>ガチャ帳</h1><button id="stat"><span id="stat-t"></span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-label="設定"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></header>
+<main>
+<section class="v" id="v-log"></section>
+<section class="v" id="v-book"></section>
+<section class="v" id="v-sum"></section>
+<section class="v" id="v-form"><form class="sheet" id="form" autocomplete="off">
+ <div class="top"><h2 id="f-t"></h2><button type="button" id="back" style="flex:none;min-height:44px;border:2px solid var(--line);border-radius:22px;background:#fff;font-weight:700;padding:0 14px">もどる</button></div>
+ <div class="f" id="recent"><span>ガチャをえらぶ</span><div class="ch" id="c-s"></div></div>
+ <label class="f">ガチャの名前<input class="i" id="i-s"></label>
+ <label class="f" id="totL">全部で何種類？ <small>分からなければ空欄でOK</small><input class="i" id="i-t" type="number" inputmode="numeric" min="1" max="99"></label>
+ <div class="f"><label for="i-p">1回の金額 <small>円</small></label><div class="ch" id="c-p"></div><input class="i" id="i-p" type="number" inputmode="numeric" min="0" step="10"></div>
+ <label class="f">当たったもの<input class="i" id="i-n"></label><div class="ch" id="c-n"></div>
+ <div class="f">写真 <small>なくてもOK</small><label><span class="pic" id="pic"></span><input class="vh" type="file" accept="image/*" id="i-f"></label></div>
+ <label class="f">回した日<input class="i" id="i-d" type="date"></label>
+ <p class="err" id="err" role="alert"></p>
+ <div class="go"><button type="button" id="del">消す</button><button class="ok" id="ok"></button></div>
+</form></section>
+<section class="v" id="v-set"><div class="sheet"><h2>控え（バックアップ）</h2><p class="sub" id="s-now"></p>
+ <button class="btn2" id="s-sync">今すぐ控えを合わせる</button></div>
+ <form class="sheet" id="s-form" autocomplete="off"><h2>鍵</h2><p class="sub">鍵を入れると、記録と写真が自動で控えられます。スマホを変えたときも、同じ鍵を入れると元に戻ります。</p>
+ <label class="f">鍵<input class="i" id="s-token" type="password" placeholder="github_pat_…"></label>
+ <label class="f">控えの置き場所<input class="i" id="s-repo"></label>
+ <p class="err" id="s-err" role="alert"></p><button class="btn2 ok" id="s-ok">つなぐ</button><button class="btn2" type="button" id="s-del">この端末から鍵を消す</button></form></section>
+<button id="new">回した！</button>
+<div class="toast" id="toast" role="status" hidden></div>
+</main>
+<nav><button data-v="log">きろく</button><button data-v="book">ずかん</button><button data-v="sum">まとめ</button></nav>
+<dialog id="dlg"></dialog>
+<script src="app.js"></script>
+</body></html>
