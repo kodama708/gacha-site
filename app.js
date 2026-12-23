@@ -92,7 +92,7 @@ function addWant(s){ pop('<h2>欲しいもの</h2><form id="wa"><input class="i"
 const tryKey = s => [s, S.info[s]?.jan || '', S.info[s]?.url || ''].join('|');
 const waiting = () => cfg.token ? [...new Set([...S.wish, ...S.spins].map(x => x.s))].filter(s => !lines[s] && tried[s]?.key !== tryKey(s)) : [];
 const seek = s => lines[s] || !cfg.token ? '' : `<p class="sub tp">${tried[s]?.key === tryKey(s) ? `ラインナップは入れられませんでした（${esc(tried[s].why)}）。` : 'ラインナップを公式ページで調べています。1〜2分かかります。'}<button class="k lk sk" data-seek="${esc(s)}">公式ページのアドレスを入れる</button></p>`;
-const PAGE = /^https:\/\/(gashapon\.jp\/products\/detail\.php\?jan_code=\d{13,16}|www\.takaratomy-arts\.co\.jp\/items\/item\.html\?n=Y\d{5,8})/;
+const PAGE = /https:\/\/(gashapon\.jp\/products\/detail\.php\?jan_code=\d{13,16}|www\.takaratomy-arts\.co\.jp\/items\/item\.html\?n=Y\d{5,8})/;
 function askPage(s){ pop('<h2>公式ページのアドレス</h2><p class="sub">ガシャポンかタカラトミーアーツの、商品のページを開いて、アドレスを貼ってください。</p><form id="ap"><input class="i" id="ap-u" type="url" aria-label="公式ページのアドレス" placeholder="https://"><p class="err" id="ap-e" role="alert"></p><button class="btn2 ok">これで調べる</button></form>');
   $('ap').onsubmit = async e => { e.preventDefault(); const m = $('ap-u').value.trim().match(PAGE); if (!m){ $('ap-e').textContent = 'ガシャポンかタカラトミーアーツの、商品のページではないようです。'; return; }
     try { await commit(S => { S.info[s] = { ...S.info[s], url: m[0], u: Date.now() }; }); $('dlg').close(); redraw(); } catch (x){ $('ap-e').textContent = x.message; } }; }
@@ -160,7 +160,7 @@ function show(v){ if (v !== 'book' && v !== 'form') just = null; if (v !== 'form
 const redraw = () => { if (['log', 'book', 'sum'].includes(view)){ const e = $('v-' + view), y = e.scrollTop; ({ log, book, sum: total })[view](); fill(); e.scrollTop = y; } };
 document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (b){ open = wopen = just = null; tab = 'have'; show(b.dataset.v); } };
 $('stat').onclick = () => show('set'); $('back').onclick = () => show('log');
-$('new').onclick = () => { if (adding()){ W = { id: '', s: '', p: '', memo: '', f: '' }; return show('wish'); }
+$('new').onclick = () => { if (adding()){ W = { id: '', s: '', p: '', memo: '', f: '', url: '' }; return show('wish'); }
   const w = view === 'book' && S.wish.find(w => w.id === wopen); // まわしたいガチャのページから：名前と金額を入れておく
   // ガチャのページから：そのガチャの名前と金額を入れておく。貼った直後なら、日付も同じ日にする（続けて回したとき用）
   const o = view === 'book' && !w && open, s = w ? w.s : o || '', p = w ? w.p : o ? sorted().find(x => x.s === o)?.p ?? lines[o]?.price ?? '' : '';
@@ -173,7 +173,7 @@ $('v-book').onclick = e => { const h = e.target.closest('[data-wn]'), a = e.targ
   const o = e.target.closest('[data-open]'); if (o){ shelfY = $('v-book').scrollTop; open = o.dataset.open; return show('book'); }
   const t = e.target.closest('[data-tab]'); if (t){ tab = t.dataset.tab; if ($('bq')) $('bq').value = ''; return show('book'); }
   const c = e.target.closest('[data-w]'); if (c){ shelfY = $('v-book').scrollTop; wopen = c.dataset.w; return show('book'); }
-  const w = S.wish.find(w => w.id === wopen); if (w && e.target.closest('[data-wed]')){ W = { ...w }; return show('wish'); }
+  const w = S.wish.find(w => w.id === wopen); if (w && e.target.closest('[data-wed]')){ W = { ...w, url: S.info[w.s]?.url || '' }; return show('wish'); }
   if (w && e.target.closest('[data-wph]')) return pop(img(w.f, '写真', 'big'));
   if (e.target.closest('[data-shelf]')){ open = wopen = just = null; show('book'); $('v-book').scrollTop = shelfY; return; }
   const d = e.target.closest('[data-dai]'); if (d) return pop(img(S.sheets[d.dataset.dai].f, '台紙の写真', 'big'));
@@ -223,15 +223,16 @@ function party(n, name, next){ const c = name ? ['#e0567a', '#f08ba4', '#f7b9c6'
 // ---------- まわしたいリスト ----------
 const wpic = () => { $('w-pic').innerHTML = (W.f ? sticker('写真', W.f) : '<span class="q">写真</span>') + `<span class="k">${W.f ? '写真を変える' : '写真をえらぶ'}</span>`; fill(); draft(); };
 function wish(){ $('w-t').textContent = W.id ? 'まわしたいガチャを直す' : 'まわしたいガチャ'; $('w-ok').textContent = W.id ? '直す' : '書いておく'; $('w-del').style.display = W.id ? '' : 'none'; $('w-del').textContent = '消す'; $('w-err').textContent = '';
-  $('w-s').value = W.s; $('w-p').value = W.p; $('w-m').value = W.memo; $('w-jan').textContent = ''; wpic(); }
-$('w-s').oninput = e => { W.s = e.target.value; draft(); }; $('w-p').oninput = e => { W.p = e.target.value; draft(); }; $('w-m').oninput = e => { W.memo = e.target.value; draft(); };
-$('w-f').onchange = async e => { const file = e.target.files[0], w0 = W; e.target.value = ''; if (!file || !w0) return; try { w0.f = await shrink(file, 1000, false); if (W === w0){ $('w-err').textContent = ''; w0.jan = ''; $('w-jan').textContent = 'バーコードを読んでいます…'; wpic(); } const j = await readJan(file); w0.jan = j; if (W === w0){ $('w-jan').textContent = j ? 'バーコードを読めました。名前は空のままでも、自動で入ります。' : 'バーコードは読めませんでした。名前を入れてください。'; draft(); } } catch { $('w-err').textContent = badPic; } };
+  $('w-s').value = W.s; $('w-p').value = W.p; $('w-m').value = W.memo; $('w-u').value = W.url || ''; $('w-jan').textContent = ''; wpic(); }
+$('w-s').oninput = e => { W.s = e.target.value; draft(); }; $('w-p').oninput = e => { W.p = e.target.value; draft(); }; $('w-m').oninput = e => { W.memo = e.target.value; draft(); }; $('w-u').oninput = e => { W.url = e.target.value; draft(); };
+$('w-f').onchange = async e => { const file = e.target.files[0], w0 = W; e.target.value = ''; if (!file || !w0) return; try { w0.f = await shrink(file, 1000, false); if (W === w0){ $('w-err').textContent = ''; w0.jan = ''; $('w-jan').textContent = 'バーコードを読んでいます…'; wpic(); } const j = await readJan(file); w0.jan = j; if (W === w0){ $('w-jan').textContent = j ? 'バーコードを読めました。名前は空のままでも、自動で入ります。' : 'バーコードは読めませんでした。名前か、下の欄に公式ページのアドレスを入れてください。'; draft(); } } catch { $('w-err').textContent = badPic; } };
 $('w-back').onclick = () => { tab = 'want'; show('book'); };
-$('w-form').onsubmit = async e => { e.preventDefault(); if (saving) return; const w = W, temp = !w.s.trim() && w.jan && cfg.token, s = w.s.trim() || (temp ? `名前を調べています（${w.jan.slice(-4)}）` : ''); if (!s){ $('w-err').textContent = w.f ? 'ガチャの名前を入れてください。バーコードがはっきり写った写真なら、名前は空でも大丈夫です。' : 'ガチャの名前か、台紙の写真を入れてください。'; return; }
+$('w-form').onsubmit = async e => { e.preventDefault(); if (saving) return; const w = W, url = (w.url || '').match(PAGE)?.[0] || ''; if ((w.url || '').trim() && !url){ $('w-err').textContent = 'アドレスは、ガシャポンかタカラトミーアーツの、商品のページのものを貼ってください。'; return; }
+  const hint = url ? url.replace(/000$/, '') : w.jan, temp = !w.s.trim() && hint && cfg.token, s = w.s.trim() || (temp ? `名前を調べています（${hint.slice(-4)}）` : ''); if (!s){ $('w-err').textContent = 'ガチャの名前か、公式ページのアドレスを入れてください。'; return; }
   if (S.wish.some(y => y.id !== w.id && plain(y.s) === plain(s))){ $('w-err').textContent = '同じ名前のガチャが、もうリストにあります。'; return; }
   saving = true; const ops = []; let pid = w.f; if (pid.startsWith('data:')){ pid = newId(); ops.push(['photos', pid, w.f]); }
   const x = { id: w.id || newId(), s, p: w.p === '' ? '' : +w.p, memo: w.memo.trim(), f: pid, u: Date.now() };
-  try { await commit(S => { if (w.id) moveWants(S, S.wish.find(y => y.id === w.id)?.s ?? s, s); S.wish = w.id ? S.wish.map(y => y.id === x.id ? x : y) : S.wish.concat(x); if (w.jan) S.info[s] = { ...S.info[s], jan: w.jan, ...(temp ? { temp: 1 } : {}), u: Date.now() }; }, ops); tab = 'want'; if (!w.id){ wopen = null; shelfY = 0; } show('book'); toast(w.id ? '直しました' : 'リストに書きました'); } catch (x){ $('w-err').textContent = x.message; } saving = false; };
+  try { await commit(S => { if (w.id) moveWants(S, S.wish.find(y => y.id === w.id)?.s ?? s, s); S.wish = w.id ? S.wish.map(y => y.id === x.id ? x : y) : S.wish.concat(x); if (w.jan || url && url !== S.info[s]?.url) S.info[s] = { ...S.info[s], ...(w.jan ? { jan: w.jan } : {}), ...(url ? { url } : {}), ...(temp ? { temp: 1 } : {}), u: Date.now() }; }, ops); tab = 'want'; if (!w.id){ wopen = null; shelfY = 0; } show('book'); toast(w.id ? '直しました' : 'リストに書きました'); } catch (x){ $('w-err').textContent = x.message; } saving = false; };
 $('w-del').onclick = async () => { const b = $('w-del'); if (b.textContent === '消す'){ b.textContent = '本当に消す'; return; } const id = W.id;
   try { await commit(S => { S.wish = S.wish.filter(x => x.id !== id); S.del[id] = Date.now(); }); wopen = null; tab = 'want'; show('book'); } catch (x){ $('w-err').textContent = x.message; } };
 

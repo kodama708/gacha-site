@@ -30,8 +30,9 @@
 </form></section>
 <section class="v" id="v-wish"><form class="sheet" id="w-form" autocomplete="off">
  <div class="top"><h2 id="w-t"></h2><button type="button" id="w-back" style="flex:none;min-height:44px;border:2px solid var(--line);border-radius:22px;background:#fff;font-weight:700;padding:0 14px">もどる</button></div>
- <label class="f">ガチャの名前 <small>台紙のバーコードが写っていれば、空でもOK</small><input class="i" id="w-s"></label>
+ <label class="f">ガチャの名前 <small>バーコードの写った写真か、アドレスがあれば空でもOK</small><input class="i" id="w-s"></label>
  <div class="f">写真 <small>台紙や、見つけたお知らせなど。なくてもOK</small><label><span class="pic" id="w-pic"></span><input class="vh" type="file" accept="image/*" id="w-f"></label><p class="sub" id="w-jan" role="status"></p></div>
+ <label class="f">公式ページのアドレス <small>貼ると、名前と全種類が自動で入る</small><input class="i" id="w-u" inputmode="url" autocapitalize="off" placeholder="https://"></label>
  <label class="f">1回の金額 <small>円。分からなければ空欄でOK</small><input class="i" id="w-p" type="number" inputmode="numeric" min="0" step="1"></label>
  <label class="f">メモ <small>見かけた場所、発売日、欲しいものなど</small><textarea class="i" id="w-m" rows="3"></textarea></label>
  <p class="err" id="w-err" role="alert"></p>
