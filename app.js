@@ -72,7 +72,8 @@ const HEART = '<svg class="ht" viewBox="0 0 24 24" aria-hidden="true"><path d="M
 const key = s => plain(s) || s, same = (a, b) => key(a) === key(b), wk = (s, n) => key(s) + '|' + key(n), wanted = (s, n) => !!S.want[wk(s, n)]?.on;
 const wants = s => Object.values(S.want).filter(x => x.on && same(x.s, s)).map(x => x.n);
 const setWant = (S, s, n, on) => { S.want[wk(s, n)] = { s, n, on: on ? 1 : 0, u: Date.now() }; };
-const moveWants = (S, from, to) => { if (!same(from, to)) for (const x of Object.values(S.want).filter(x => x.on && same(x.s, from))){ setWant(S, to, x.n, 1); setWant(S, from, x.n, 0); } };
+// 名前が変わったときは、♡と、柄・背表紙も引き継ぐ
+const moveWants = (S, from, to) => { if (from !== to && S.look[from] && !S.look[to]) S.look[to] = { ...S.look[from], u: Date.now() }; if (!same(from, to)) for (const x of Object.values(S.want).filter(x => x.on && same(x.s, from))){ setWant(S, to, x.n, 1); setWant(S, from, x.n, 0); } };
 const dot = (s, n) => n ? `<div class="cell"><button class="q nm${wanted(s, n) ? ' w' : ''}" data-ws="${esc(s)}" data-wn="${esc(n)}" aria-pressed="${wanted(s, n)}" aria-label="${esc(n)} 欲しい"><span>${esc(n)}</span>${HEART}</button></div>` : '<div class="cell"><div class="q">？</div></div>';
 // まだ出ていないもの：ラインナップがあれば全部の名前、なければ「欲しいもの」に書いた名前と「？」
 const missing = (s, a) => { const got = n => a.some(x => same(x.n, n)), L = lines[s]?.items; if (L) return L.filter(n => !got(n)); const w = wants(s).filter(n => !got(n)); return [...w, ...Array(Math.max(0, totOf(s) - a.length - w.length)).fill('')]; };
@@ -94,11 +95,11 @@ function pickLook(s){ let { c = 'cream', k = 'plain', b: sp = 'pink' } = S.look[
 // まだ出ていないものの数。全部で何種類か分からなければ null
 const left = s => { const a = items(s), L = lines[s]?.items; return L?.length ? L.filter(n => !a.some(x => x.n === n)).length : totOf(s) ? Math.max(0, totOf(s) - a.length) : null; };
 const cover = s => { const f = S.sheets[s]?.f || sorted().find(x => x.s === s && x.f)?.f, l = left(s); return `<button class="cv ${lookOf(s)}" style="${spine(S.look[s]?.b)}" data-open="${esc(s)}"><span class="ph" style="--c:${COL[hs(s) % 5]}">${f ? img(f, '') : ''}</span>${tab === 'have' && l != null ? `<span class="tag${l ? '' : ' all'}">${l ? `あと${l}種` : 'コンプ！'}</span>` : ''}<b>${esc(s)}</b></button>`; };
-function covers(){ const q = plain($('bq')?.value || ''); const hit = s => plain(s).includes(q); $('shelf').innerHTML = (tab === 'have' ? spun().filter(hit).map(cover) : [...S.wish.slice().reverse().filter(w => hit(w.s)).map(w => `<button class="cv" data-w="${esc(w.id)}"><span class="ph" style="--c:${COL[hs(w.s) % 5]}">${w.f ? img(w.f, '') : ''}</span><b>${esc(w.s)}</b></button>`), ...unspun().filter(hit).map(cover)]).join('') || '<p class="sub">見つかりませんでした。</p>'; fill(); }
+function covers(){ const q = plain($('bq')?.value || ''); const hit = s => plain(s).includes(q); $('shelf').innerHTML = (tab === 'have' ? spun().filter(hit).map(cover) : [...S.wish.slice().reverse().filter(w => hit(w.s)).map(w => `<button class="cv ${lookOf(w.s)}" style="${spine(S.look[w.s]?.b)}" data-w="${esc(w.id)}"><span class="ph" style="--c:${COL[hs(w.s) % 5]}">${w.f ? img(w.f, '') : ''}</span><b>${esc(w.s)}</b></button>`), ...unspun().filter(hit).map(cover)]).join('') || '<p class="sub">見つかりませんでした。</p>'; fill(); }
 function wishPage(w){ const m = missing(w.s, []), url = lines[w.s]?.url;
-  return `<div class="sheet"><div class="top"><h2>${esc(w.s)}</h2>${w.p === '' ? '' : `<span class="cnt">${yen(w.p)}</span>`}</div>${w.memo ? `<p class="wm">${esc(w.memo)}</p>` : ''}
+  return `<div class="sheet ${lookOf(w.s)}"><div class="top"><h2>${esc(w.s)}</h2>${w.p === '' ? '' : `<span class="cnt">${yen(w.p)}</span>`}</div>${w.memo ? `<p class="wm">${esc(w.memo)}</p>` : ''}
   ${m.length ? `<div class="grid">${m.map(n => dot(w.s, n)).join('')}</div>` : ''}${wantTip(w.s, m)}
-  <div class="dai"><button class="k lk" data-wed>直す・消す</button>${/^https:\/\//.test(url || '') ? `<a class="k of" href="${esc(url)}" target="_blank" rel="noopener">公式ページを見る</a>` : ''}${w.f ? `<button class="dp" data-wph>${img(w.f, '写真')}</button>` : ''}</div></div>`; }
+  <div class="dai"><button class="k lk" data-wed>直す・消す</button><button class="k lk" data-look="${esc(w.s)}">柄と背表紙を変える</button>${/^https:\/\//.test(url || '') ? `<a class="k of" href="${esc(url)}" target="_blank" rel="noopener">公式ページを見る</a>` : ''}${w.f ? `<button class="dp" data-wph>${img(w.f, '写真')}</button>` : ''}</div></div>`; }
 const adding = () => view === 'book' && tab === 'want' && !open && !wopen;
 const fab = () => { $('new').hidden = ['form', 'wish', 'set'].includes(view); $('new').textContent = adding() ? '＋ まわしたい' : view === 'book' && just && open === just.s ? 'もう1回！' : '回した！'; };
 function book(){ if (open && !names().includes(open)) open = null; const w = S.wish.find(w => w.id === wopen); if (!w) wopen = null; fab();
