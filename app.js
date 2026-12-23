@@ -50,7 +50,7 @@ const items = s => { const m = new Map(); for (const x of sorted().filter(x => x
   const L = lines[s]?.items || [], p = n => L.includes(n) ? L.indexOf(n) : 99; return [...m.values()].sort((a, b) => p(a.n) - p(b.n)); };
 const none = '<div class="sheet"><h2>まだ何も貼られていません</h2><p class="sub">「回した！」から、最初の1枚を貼れます。</p></div>';
 let tt; const toast = t => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => { $('toast').hidden = true; }, 2200); };
-const pop = h => { $('dlg').innerHTML = h + '<button class="c">とじる</button>'; $('dlg').showModal(); fill(); };
+const pop = h => { $('dlg').innerHTML = h + '<button class="c">とじる</button>'; $('dlg').showModal(); $('dlg').focus(); fill(); };
 
 // ---------- 3つの面 ----------
 const iosTab = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
@@ -60,7 +60,7 @@ function log(){ const g = {}; sorted().forEach(x => (g[x.d] = g[x.d] || []).push
 function book(){ $('v-book').innerHTML = names().map(s => { const a = items(s), L = lines[s]?.items, t = L?.length || totOf(s), miss = L ? L.filter(n => !a.some(x => x.n === n)) : Array(Math.max(0, t - a.length)).fill(''), n = a.reduce((c, x) => c + x.l.length, 0), sh = S.sheets[s]?.f, url = lines[s]?.url;
   return `<div class="sheet"><div class="top"><div><h2>${esc(s)}</h2><p class="sub">${n ? `${n}回・${yen(sum(a.flatMap(x => x.l)))}` : 'まだ回していません'}</p></div>${t && !miss.length ? '<span class="comp">コンプ！</span>' : `<span class="cnt">${a.length}<small>${t ? ` / ${t}種` : '種'}</small></span>`}</div>
   <div class="grid">${a.map(x => `<div class="cell">${sticker(x.n, x.f, { tag: 'button', dup: x.l.length, at: `data-s="${esc(s)}" data-n="${esc(x.n)}"`, cls: peta === s + '|' + x.n ? 'peta' : '' })}<p>${esc(x.n)}</p></div>`).join('')}${miss.map(n => `<div class="cell"><div class="q ${n ? 'nm' : ''}">${n ? `<span>${esc(n)}</span>` : '？'}</div></div>`).join('')}</div>
-  <div class="dai">${sh ? `<button class="dp" data-dai="${esc(s)}">${img(sh, '台紙の写真')}</button>` : ''}<label><span class="k">${sh ? '台紙の写真を変える' : '台紙の写真を貼る'}</span><input class="vh" type="file" accept="image/*" data-df="${esc(s)}"></label>${/^https:\/\//.test(url || '') ? `<a class="k of" href="${esc(url)}" target="_blank" rel="noopener">公式ページを見る</a>` : ''}</div></div>`; }).join('') || none;
+  <div class="dai"><label><span class="k">${sh ? '台紙の写真を変える' : '台紙の写真を貼る'}</span><input class="vh" type="file" accept="image/*" data-df="${esc(s)}"></label>${/^https:\/\//.test(url || '') ? `<a class="k of" href="${esc(url)}" target="_blank" rel="noopener">公式ページを見る</a>` : ''}${sh ? `<button class="dp" data-dai="${esc(s)}">${img(sh, '台紙の写真')}</button>` : ''}</div></div>`; }).join('') || none;
   if (peta){ const e = $('v-book').querySelector('.peta'); peta = null; e?.closest('.sheet').scrollIntoView({ block: 'start' }); } }
 function total(){ const ym = today().slice(0, 7), m = S.spins.filter(x => x.d.startsWith(ym)), mo = {}; S.spins.forEach(x => { const k = x.d.slice(0, 7); mo[k] = (mo[k] || 0) + (+x.p || 0); });
   const bars = (r, c) => { const mx = Math.max(1, ...r.map(x => x[1])); return r.map(([l, v]) => `<div class="bar ${c}"><p><span>${esc(l)}</span><span>${yen(v)}</span></p><i style="width:${Math.max(3, v / mx * 100)}%"></i></div>`).join(''); };

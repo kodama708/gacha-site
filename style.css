@@ -71,3 +71,9 @@ main{width:100%}
 .btn2{min-height:50px;border-radius:25px;border:2px solid var(--line);background:#fff;font-weight:900;padding:0 20px;width:100%;margin-top:12px}
 .btn2.ok{background:var(--pink);border-color:var(--pink);color:#fff}.btn2:disabled{opacity:.5}
 .st img:not([src]){visibility:hidden}
+/* iPhone の実機で見つけた見た目の直し（2026-12-24） */
+input[type=date].i{-webkit-appearance:none;appearance:none;max-width:100%;min-width:0;text-align:left}
+input[type=date].i::-webkit-date-and-time-value{text-align:left;margin:0}
+.bar p span:last-child{flex:none}
+dialog:focus{outline:none}
+.dp{margin-top:8px}
