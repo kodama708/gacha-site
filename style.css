@@ -77,3 +77,11 @@ input[type=date].i::-webkit-date-and-time-value{text-align:left;margin:0}
 .bar p span:last-child{flex:none}
 dialog:focus{outline:none}
 .dp{margin-top:8px}
+/* ガチャをえらぶ：最近の5つは1行ずつ。ほかは一覧から探す */
+#c-s button{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#more{margin-top:10px;min-height:44px;font-size:15px;color:var(--blue)}#more[hidden]{display:none}
+dialog.pk{margin-top:calc(env(safe-area-inset-top) + 16px)}
+#q{margin-top:10px}
+#q-l{max-height:42vh;overflow:hidden auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;margin-top:8px}
+#q-l button{display:block;width:100%;text-align:left;border:0;border-top:1.5px dashed var(--line);background:none;padding:10px 0;overflow-wrap:anywhere}
+#q-l b{display:block;font-weight:900;font-size:15px;line-height:1.4}#q-l small{font-size:13px;color:var(--mute)}

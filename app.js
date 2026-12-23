@@ -72,8 +72,8 @@ function total(){ const ym = today().slice(0, 7), m = S.spins.filter(x => x.d.st
 const btn = (l, v, on) => `<button type="button" data-v="${esc(v)}" aria-pressed="${!!on}">${esc(l)}</button>`;
 // 書きかけは控えておく（カメラを開いたときにアプリが閉じても、続きから書ける）
 const draft = () => put([['kv', 'draft', F ? { ...F } : undefined]]).catch(() => {});
-function chips(){ const s = F.s.trim(), n = [...spun().slice(0, 4), ...Object.keys(lines).filter(x => !spun().includes(x)).slice(-4)];
-  $('recent').hidden = !n.length; $('c-s').innerHTML = n.map(x => btn(x, x, x === s)).join('');
+function chips(){ const s = F.s.trim(), n = spun().slice(0, 5), rest = names().length - n.length;
+  $('recent').hidden = !n.length && !rest; $('recent').firstElementChild.textContent = n.length ? '最近回したガチャ' : 'ガチャをえらぶ'; $('more').hidden = !rest; $('more').textContent = n.length ? 'ほかのガチャから選ぶ' : 'ガチャの一覧から選ぶ'; $('c-s').innerHTML = n.map(x => btn(x, x, x === s)).join('');
   $('c-p').innerHTML = [200, 300, 400, 500].map(p => btn(p + '円', p, +F.p === p)).join('');
   $('totL').style.display = lines[s] || totOf(s) && !F.id ? 'none' : '';
   $('c-n').innerHTML = [...new Set([...(lines[s]?.items || []), ...items(s).map(x => x.n)])].map(n => btn(n, n, n === F.n.trim())).join('');
@@ -95,7 +95,15 @@ $('v-book').onclick = e => { const d = e.target.closest('[data-dai]'); if (d) re
 $('dlg').onclick = e => { if (e.target === $('dlg') || e.target.closest('.c')) $('dlg').close(); };
 $('i-s').oninput = e => { F.s = e.target.value; chips(); }; $('i-t').oninput = e => { F.t = e.target.value; draft(); }; $('i-p').oninput = e => { F.p = e.target.value; chips(); };
 $('i-n').oninput = e => { F.n = e.target.value; chips(); }; $('i-d').oninput = e => { F.d = e.target.value; draft(); };
-$('c-s').onclick = e => { const b = e.target.closest('button'); if (!b) return; const s = b.dataset.v; F.s = s; F.p = sorted().find(x => x.s === s)?.p ?? lines[s]?.price ?? ''; F.t = totOf(s) || ''; $('i-s').value = s; $('i-p').value = F.p; $('i-t').value = F.t; chips(); };
+const pick = s => { F.s = s; F.p = sorted().find(x => x.s === s)?.p ?? lines[s]?.price ?? ''; F.t = totOf(s) || ''; $('i-s').value = s; $('i-p').value = F.p; $('i-t').value = F.t; chips(); };
+$('c-s').onclick = e => { const b = e.target.closest('button'); if (b) pick(b.dataset.v); };
+// ガチャの一覧：まだ回していないもの（ラインナップだけ入れたもの）を上に、あとは最近回した順。ひらがな・カタカナ、大文字・小文字、記号の違いは気にせず探す
+const plain = s => s.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/[^\p{L}\p{N}ー]/gu, '');
+function pickList(){ const done = spun(), all = [...Object.keys(lines).filter(s => !done.includes(s)).reverse(), ...done], q = plain($('q').value), hit = all.filter(s => plain(s).includes(q));
+  $('q-l').innerHTML = hit.map(s => { const l = S.spins.filter(x => x.s === s); return `<button type="button" data-v="${esc(s)}"><b>${esc(s)}</b><small>${l.length ? `${l.length}回・最後は${day(sorted().find(x => x.s === s).d)}` : 'まだ回していません'}</small></button>`; }).join('') || '<p class="sub">見つかりませんでした。はじめてのガチャなら、とじて「ガチャの名前」に書いてください。</p>'; }
+$('more').onclick = () => { pop('<h2>ガチャの一覧</h2><input class="i" id="q" type="search" placeholder="名前でさがす" aria-label="名前でさがす"><div id="q-l"></div>'); $('dlg').classList.add('pk'); $('q').oninput = pickList; pickList();
+  $('q-l').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('dlg').close(); if (F) pick(b.dataset.v); }; };
+$('dlg').addEventListener('close', () => $('dlg').classList.remove('pk'));
 $('c-p').onclick = e => { const b = e.target.closest('button'); if (b){ F.p = +b.dataset.v; $('i-p').value = F.p; chips(); } };
 $('c-n').onclick = e => { const b = e.target.closest('button'); if (b){ F.n = b.dataset.v; $('i-n').value = F.n; chips(); } };
 $('i-f').onchange = async e => { const file = e.target.files[0], f0 = F; e.target.value = ''; if (!file || !f0) return; try { f0.f = await shrink(file, 480, true); if (F === f0){ $('err').textContent = ''; chips(); } } catch { $('err').textContent = badPic; } };
