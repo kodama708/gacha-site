@@ -28,6 +28,15 @@
  <p class="err" id="err" role="alert"></p>
  <div class="go"><button type="button" id="del">消す</button><button class="ok" id="ok"></button></div>
 </form></section>
+<section class="v" id="v-wish"><form class="sheet" id="w-form" autocomplete="off">
+ <div class="top"><h2 id="w-t"></h2><button type="button" id="w-back" style="flex:none;min-height:44px;border:2px solid var(--line);border-radius:22px;background:#fff;font-weight:700;padding:0 14px">もどる</button></div>
+ <label class="f">ガチャの名前<input class="i" id="w-s"></label>
+ <div class="f">写真 <small>台紙や、見つけたお知らせなど。なくてもOK</small><label><span class="pic" id="w-pic"></span><input class="vh" type="file" accept="image/*" id="w-f"></label></div>
+ <label class="f">1回の金額 <small>円。分からなければ空欄でOK</small><input class="i" id="w-p" type="number" inputmode="numeric" min="0" step="10"></label>
+ <label class="f">メモ <small>見かけた場所、発売日、欲しいものなど</small><textarea class="i" id="w-m" rows="3"></textarea></label>
+ <p class="err" id="w-err" role="alert"></p>
+ <div class="go"><button type="button" id="w-del">消す</button><button class="ok" id="w-ok"></button></div>
+</form></section>
 <section class="v" id="v-set"><div class="sheet"><h2>控え（バックアップ）</h2><p class="sub" id="s-now"></p>
  <button class="btn2" id="s-sync">今すぐ控えを合わせる</button></div>
  <form class="sheet" id="s-form" autocomplete="off"><h2>鍵</h2><p class="sub">鍵を入れると、記録と写真が自動で控えられます。スマホを変えたときも、同じ鍵を入れると元に戻ります。</p>

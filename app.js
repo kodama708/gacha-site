@@ -19,12 +19,12 @@ const keys = async st => { const q = (await dbP).transaction(st).objectStore(st)
 const put = async ops => { const t = (await dbP).transaction(['kv', 'photos'], 'readwrite'); ops.forEach(([st, k, v]) => v === undefined ? t.objectStore(st).delete(k) : t.objectStore(st).put(v, k));
   return new Promise((ok, ng) => { t.oncomplete = ok; t.onerror = t.onabort = () => ng(t.error); }); };
 
-// 記録：spins（id・d 日付・s ガチャ・p 金額・n 当たったもの・f 写真のid・u 直した時刻）、tot 全◯種、sheets 台紙の写真、del 消した記録
+// 記録：spins（id・d 日付・s ガチャ・p 金額・n 当たったもの・f 写真のid・u 直した時刻）、tot 全◯種、sheets 台紙の写真、wish まわしたいリスト（id・s ガチャ・p 金額・memo・f 写真・u）、del 消した記録
 // 控えの管理：rev 今の版、done 控え済みの版、sha 控えの目印、up 送り終えた写真、at 最後に控えた時刻
-let S = { spins: [], tot: {}, sheets: {}, del: {}, rev: 0, done: 0, sha: null, up: {}, at: 0 };
-let cfg = { repo: 'kodama708/gacha-data', token: '' }, lines = {}, view = 'log', F = null, peta = null;
+let S = { spins: [], tot: {}, sheets: {}, wish: [], del: {}, rev: 0, done: 0, sha: null, up: {}, at: 0 };
+let cfg = { repo: 'kodama708/gacha-data', token: '' }, lines = {}, view = 'log', F = null, W = null, peta = null;
 const keep = () => ['kv', 'state', S];
-const photoIds = () => new Set([...S.spins.map(x => x.f), ...Object.values(S.sheets).map(x => x.f)].filter(Boolean));
+const photoIds = (o = S) => new Set([...o.spins.map(x => x.f), ...Object.values(o.sheets).map(x => x.f), ...o.wish.map(x => x.f)].filter(Boolean));
 
 // ---------- 写真 ----------
 const cache = new Map();
@@ -64,13 +64,22 @@ function log(){ const Y = new Map(), last = sorted()[0]?.d || '';
    + ([...Y].map(([y, M]) => `<details class="yr" data-k="${y}"${isOpen(y) ? ' open' : ''}>${head(y + '年', [...M.values()].flat())}${[...M].map(([m, l]) => `<details class="sheet mo" data-k="${m}"${isOpen(m) ? ' open' : ''}>${head(+m.slice(5) + '月', l)}${days(l)}</details>`).join('')}</details>`).join('') || none); }
 $('v-log').addEventListener('toggle', e => { const k = e.target.dataset?.k; if (k){ opened.set(k, e.target.open); fill(); } }, true);
 // ずかん：表紙（台紙の写真と名前だけ）の一覧。押すと、そのガチャのページ（open）が開く
-let open = null, shelfY = 0;
+// tab：have あつめた／want まわしたい。want は、リスト（wish）と、ラインナップだけ入れてまだ回していないガチャ
+let open = null, wopen = null, tab = 'have', shelfY = 0;
+const unspun = () => { const h = new Set([...spun(), ...S.wish.map(w => w.s)]); return Object.keys(lines).filter(s => !h.has(s)); };
 const cover = s => { const f = S.sheets[s]?.f || sorted().find(x => x.s === s && x.f)?.f; return `<button class="cv" data-open="${esc(s)}"><span class="ph" style="--c:${COL[hs(s) % 5]}">${f ? img(f, '') : ''}</span><b>${esc(s)}</b></button>`; };
-function covers(){ const q = plain($('bq')?.value || ''); $('shelf').innerHTML = names().filter(s => plain(s).includes(q)).map(cover).join('') || '<p class="sub">見つかりませんでした。</p>'; fill(); }
-function book(){ if (open && !names().includes(open)) open = null;
+function covers(){ const q = plain($('bq')?.value || ''); const hit = s => plain(s).includes(q); $('shelf').innerHTML = (tab === 'have' ? spun().filter(hit).map(cover) : [...S.wish.slice().reverse().filter(w => hit(w.s)).map(w => `<button class="cv" data-w="${esc(w.id)}"><span class="ph" style="--c:${COL[hs(w.s) % 5]}">${w.f ? img(w.f, '') : ''}</span><b>${esc(w.s)}</b></button>`), ...unspun().filter(hit).map(cover)]).join('') || '<p class="sub">見つかりませんでした。</p>'; fill(); }
+function wishPage(w){ const L = lines[w.s]?.items, url = lines[w.s]?.url;
+  return `<div class="sheet"><div class="top"><h2>${esc(w.s)}</h2>${w.p === '' ? '' : `<span class="cnt">${yen(w.p)}</span>`}</div>${w.memo ? `<p class="wm">${esc(w.memo)}</p>` : ''}
+  ${L ? `<div class="grid">${L.map(n => `<div class="cell"><div class="q nm"><span>${esc(n)}</span></div></div>`).join('')}</div>` : ''}
+  <div class="dai"><button class="k lk" data-wed>直す・消す</button>${/^https:\/\//.test(url || '') ? `<a class="k of" href="${esc(url)}" target="_blank" rel="noopener">公式ページを見る</a>` : ''}${w.f ? `<button class="dp" data-wph>${img(w.f, '写真')}</button>` : ''}</div></div>`; }
+const adding = () => view === 'book' && tab === 'want' && !open && !wopen;
+const fab = () => { $('new').hidden = ['form', 'wish', 'set'].includes(view); $('new').textContent = adding() ? '＋ まわしたい' : '回した！'; };
+function book(){ if (open && !names().includes(open)) open = null; const w = S.wish.find(w => w.id === wopen); if (!w) wopen = null; fab();
+  if (w){ $('v-book').innerHTML = `<button class="bk" data-shelf>← 一覧にもどる</button>${wishPage(w)}`; return; }
   if (open){ $('v-book').innerHTML = `<button class="bk" data-shelf>← 一覧にもどる</button>${page(open)}`; peta = null; return; }
-  const q = $('bq')?.value || '', n = names().length;
-  $('v-book').innerHTML = !n ? none : `${n > 6 ? '<input class="i" id="bq" type="search" placeholder="名前でさがす" aria-label="名前でさがす">' : ''}<div id="shelf"></div>`;
+  const q = $('bq')?.value || '', c = { have: spun().length, want: S.wish.length + unspun().length }, n = c[tab];
+  $('v-book').innerHTML = `<div class="sw" role="group" aria-label="ずかんの切り替え">${[['have', 'あつめた'], ['want', 'まわしたい']].map(([k, l]) => `<button data-tab="${k}" aria-pressed="${k === tab}">${l}<small>${c[k]}</small></button>`).join('')}</div>` + (!n ? (tab === 'have' ? none : '<div class="sheet"><h2>まだ何も書いていません</h2><p class="sub">気になるガチャを見つけたら、「＋ まわしたい」から書いておけます。</p></div>') : `${n > 6 ? '<input class="i" id="bq" type="search" placeholder="名前でさがす" aria-label="名前でさがす">' : ''}<div id="shelf"></div>`);
   if ($('bq')){ $('bq').value = q; $('bq').oninput = covers; } if (n) covers(); }
 function page(s){ const a = items(s), L = lines[s]?.items, t = L?.length || totOf(s), miss = L ? L.filter(n => !a.some(x => x.n === n)) : Array(Math.max(0, t - a.length)).fill(''), n = a.reduce((c, x) => c + x.l.length, 0), sh = S.sheets[s]?.f, url = lines[s]?.url;
   return `<div class="sheet"><div class="top"><div><h2>${esc(s)}</h2><p class="sub">${n ? `${n}回・${yen(sum(a.flatMap(x => x.l)))}` : 'まだ回していません'}</p></div>${t && !miss.length ? '<span class="comp">コンプ！</span>' : `<span class="cnt">${a.length}<small>${t ? ` / ${t}種` : '種'}</small></span>`}</div>
@@ -85,7 +94,7 @@ function total(){ const ym = today().slice(0, 7), m = S.spins.filter(x => x.d.st
 // ---------- 書く・直す ----------
 const btn = (l, v, on) => `<button type="button" data-v="${esc(v)}" aria-pressed="${!!on}">${esc(l)}</button>`;
 // 書きかけは控えておく（カメラを開いたときにアプリが閉じても、続きから書ける）
-const draft = () => put([['kv', 'draft', F ? { ...F } : undefined]]).catch(() => {});
+const draft = () => put([['kv', 'draft', F ? { ...F } : W ? { ...W, wish: true } : undefined]]).catch(() => {});
 function chips(){ const s = F.s.trim(), n = spun().slice(0, 5), rest = names().length - n.length;
   $('recent').hidden = !n.length && !rest; $('recent').firstElementChild.textContent = n.length ? '最近回したガチャ' : 'ガチャをえらぶ'; $('more').hidden = !rest; $('more').textContent = n.length ? 'ほかのガチャから選ぶ' : 'ガチャの一覧から選ぶ'; $('c-s').innerHTML = n.map(x => btn(x, x, x === s)).join('');
   $('c-p').innerHTML = [200, 300, 400, 500].map(p => btn(p + '円', p, +F.p === p)).join('');
@@ -94,17 +103,23 @@ function chips(){ const s = F.s.trim(), n = spun().slice(0, 5), rest = names().l
   $('pic').innerHTML = (F.f ? sticker('写真', F.f) : '<span class="q">写真</span>') + `<span class="k">${F.f ? '写真を変える' : '写真をえらぶ'}</span>`; fill(); draft(); }
 function form(){ $('f-t').textContent = F.id ? '記録を直す' : '何が出た？'; $('ok').textContent = F.id ? '直す' : 'シールを貼る'; $('del').style.display = F.id ? '' : 'none'; $('del').textContent = '消す'; $('err').textContent = '';
   $('i-s').value = F.s; $('i-t').value = F.t; $('i-p').value = F.p; $('i-n').value = F.n; $('i-d').value = F.d; chips(); }
-function show(v){ if (v !== 'form' && F){ F = null; draft(); }
-  view = v; for (const k of ['log', 'book', 'sum', 'form', 'set']) $('v-' + k).classList.toggle('on', k === v); $('new').hidden = v === 'form' || v === 'set';
+function show(v){ if (v !== 'form' && F || v !== 'wish' && W){ if (v !== 'form') F = null; if (v !== 'wish') W = null; draft(); }
+  view = v; for (const k of ['log', 'book', 'sum', 'form', 'wish', 'set']) $('v-' + k).classList.toggle('on', k === v); fab();
   document.querySelectorAll('nav button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  $('v-' + v).scrollTop = 0; ({ log, book, sum: total, form, set })[v](); fill(); }
+  $('v-' + v).scrollTop = 0; ({ log, book, sum: total, form, wish, set })[v](); fill(); }
 const redraw = () => { if (['log', 'book', 'sum'].includes(view)){ const e = $('v-' + view), y = e.scrollTop; ({ log, book, sum: total })[view](); fill(); e.scrollTop = y; } };
-document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (b){ open = null; show(b.dataset.v); } };
+document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (b){ open = wopen = null; tab = 'have'; show(b.dataset.v); } };
 $('stat').onclick = () => show('set'); $('back').onclick = () => show('log');
-$('new').onclick = () => { F = { id: '', d: today(), s: '', t: '', p: '', n: '', f: '' }; show('form'); };
+$('new').onclick = () => { if (adding()){ W = { id: '', s: '', p: '', memo: '', f: '' }; return show('wish'); }
+  const w = view === 'book' && S.wish.find(w => w.id === wopen); // まわしたいガチャのページから：名前と金額を入れておく
+  F = { id: '', d: today(), s: w ? w.s : '', t: w ? totOf(w.s) || '' : '', p: w ? w.p : '', n: '', f: '', wid: w ? w.id : '' }; show('form'); };
 $('v-log').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; const x = S.spins.find(x => x.id === b.dataset.id); F = { ...x, t: totOf(x.s) || '' }; show('form'); };
 $('v-book').onclick = e => { const o = e.target.closest('[data-open]'); if (o){ shelfY = $('v-book').scrollTop; open = o.dataset.open; return show('book'); }
-  if (e.target.closest('[data-shelf]')){ open = null; show('book'); $('v-book').scrollTop = shelfY; return; }
+  const t = e.target.closest('[data-tab]'); if (t){ tab = t.dataset.tab; if ($('bq')) $('bq').value = ''; return show('book'); }
+  const c = e.target.closest('[data-w]'); if (c){ shelfY = $('v-book').scrollTop; wopen = c.dataset.w; return show('book'); }
+  const w = S.wish.find(w => w.id === wopen); if (w && e.target.closest('[data-wed]')){ W = { ...w }; return show('wish'); }
+  if (w && e.target.closest('[data-wph]')) return pop(img(w.f, '写真', 'big'));
+  if (e.target.closest('[data-shelf]')){ open = wopen = null; show('book'); $('v-book').scrollTop = shelfY; return; }
   const d = e.target.closest('[data-dai]'); if (d) return pop(img(S.sheets[d.dataset.dai].f, '台紙の写真', 'big'));
   const b = e.target.closest('button[data-n]'); if (!b) return; const x = items(b.dataset.s).find(x => x.n === b.dataset.n);
   pop(`${sticker(x.n, x.f, { dup: x.l.length })}<h2>${esc(x.n)}</h2><p class="sub">${esc(b.dataset.s)}</p><ul>${x.l.slice().reverse().map(y => `<li><span>${y.d.slice(0, 4)}年${day(y.d)}</span><span>${yen(y.p)}</span></li>`).join('')}</ul>`); };
@@ -125,7 +140,7 @@ $('c-n').onclick = e => { const b = e.target.closest('button'); if (b){ F.n = b.
 $('i-f').onchange = async e => { const file = e.target.files[0], f0 = F; e.target.value = ''; if (!file || !f0) return; try { f0.f = await shrink(file, 480, true); if (F === f0){ $('err').textContent = ''; chips(); } } catch { $('err').textContent = badPic; } };
 // 変更をスマホに保存する。保存できなければ、変更前に戻す
 async function commit(change, ops = []){ const old = S; S = JSON.parse(JSON.stringify(S)); change(S); S.rev++;
-  const used = photoIds(), before = new Set([...old.spins.map(x => x.f), ...Object.values(old.sheets).map(x => x.f)].filter(Boolean)); before.forEach(f => { if (!used.has(f)) ops.push(['photos', f, undefined]); });
+  const used = photoIds(), before = photoIds(old); before.forEach(f => { if (!used.has(f)) ops.push(['photos', f, undefined]); });
   try { await put([keep(), ...ops]); } catch (e){ S = old; throw new Error('保存できませんでした。スマホの空き容量を確かめてください。'); } status(); later(); }
 $('v-book').onchange = async e => { const s = e.target.dataset.df, file = e.target.files?.[0]; if (!s || !file) return;
   let v; try { v = await shrink(file, 1000, false); } catch { return pop(`<p>${badPic}</p>`); }
@@ -135,10 +150,27 @@ $('form').onsubmit = async e => { e.preventDefault(); if (saving) return; const 
   const er = !s ? 'ガチャの名前を入れてください。' : f.p === '' ? '金額を入れてください。' : !n ? '当たったものを入れてください。' : !f.d ? '回した日を入れてください。' : ''; $('err').textContent = er; if (er) return;
   saving = true; const now = Date.now(), ops = []; let pid = f.f; if (pid.startsWith('data:')){ pid = newId(); ops.push(['photos', pid, f.f]); }
   const x = { id: f.id || newId(), d: f.d, s, p: +f.p, n, f: pid, u: now };
-  try { await commit(S => { if (!lines[s] && (+f.t || 0) !== (S.tot[s]?.n || 0) && (+f.t || f.id)) S.tot[s] = { n: +f.t || 0, u: now }; S.spins = f.id ? S.spins.map(y => y.id === x.id ? x : y) : S.spins.concat(x); }, ops);
-    if (f.id) show('log'); else { opened.set(x.d.slice(0, 4), true); opened.set(x.d.slice(0, 7), true); peta = s + '|' + n; open = s; shelfY = 0; show('book'); } } catch (x){ $('err').textContent = x.message; } saving = false; };
+  try { await commit(S => { if (!lines[s] && (+f.t || 0) !== (S.tot[s]?.n || 0) && (+f.t || f.id)) S.tot[s] = { n: +f.t || 0, u: now }; S.spins = f.id ? S.spins.map(y => y.id === x.id ? x : y) : S.spins.concat(x);
+      // 回したら、まわしたいリストから外す。写真は、台紙がまだなければ台紙に使う
+      if (!f.id) for (const w of S.wish.filter(w => w.id === f.wid || plain(w.s) === plain(s))){ if (w.f && !S.sheets[s]) S.sheets[s] = { f: w.f, u: now }; S.wish = S.wish.filter(y => y !== w); S.del[w.id] = now; } }, ops);
+    if (f.id) show('log'); else { opened.set(x.d.slice(0, 4), true); opened.set(x.d.slice(0, 7), true); peta = s + '|' + n; open = s; wopen = null; tab = 'have'; shelfY = 0; show('book'); } } catch (x){ $('err').textContent = x.message; } saving = false; };
 $('del').onclick = async () => { const b = $('del'); if (b.textContent === '消す'){ b.textContent = '本当に消す'; return; } const id = F.id;
   try { await commit(S => { S.spins = S.spins.filter(x => x.id !== id); S.del[id] = Date.now(); }); show('log'); } catch (x){ $('err').textContent = x.message; } };
+
+// ---------- まわしたいリスト ----------
+const wpic = () => { $('w-pic').innerHTML = (W.f ? sticker('写真', W.f) : '<span class="q">写真</span>') + `<span class="k">${W.f ? '写真を変える' : '写真をえらぶ'}</span>`; fill(); draft(); };
+function wish(){ $('w-t').textContent = W.id ? 'まわしたいガチャを直す' : 'まわしたいガチャ'; $('w-ok').textContent = W.id ? '直す' : '書いておく'; $('w-del').style.display = W.id ? '' : 'none'; $('w-del').textContent = '消す'; $('w-err').textContent = '';
+  $('w-s').value = W.s; $('w-p').value = W.p; $('w-m').value = W.memo; wpic(); }
+$('w-s').oninput = e => { W.s = e.target.value; draft(); }; $('w-p').oninput = e => { W.p = e.target.value; draft(); }; $('w-m').oninput = e => { W.memo = e.target.value; draft(); };
+$('w-f').onchange = async e => { const file = e.target.files[0], w0 = W; e.target.value = ''; if (!file || !w0) return; try { w0.f = await shrink(file, 1000, false); if (W === w0){ $('w-err').textContent = ''; wpic(); } } catch { $('w-err').textContent = badPic; } };
+$('w-back').onclick = () => { tab = 'want'; show('book'); };
+$('w-form').onsubmit = async e => { e.preventDefault(); if (saving) return; const w = W, s = w.s.trim(); if (!s){ $('w-err').textContent = 'ガチャの名前を入れてください。'; return; }
+  if (S.wish.some(y => y.id !== w.id && plain(y.s) === plain(s))){ $('w-err').textContent = '同じ名前のガチャが、もうリストにあります。'; return; }
+  saving = true; const ops = []; let pid = w.f; if (pid.startsWith('data:')){ pid = newId(); ops.push(['photos', pid, w.f]); }
+  const x = { id: w.id || newId(), s, p: w.p === '' ? '' : +w.p, memo: w.memo.trim(), f: pid, u: Date.now() };
+  try { await commit(S => { S.wish = w.id ? S.wish.map(y => y.id === x.id ? x : y) : S.wish.concat(x); }, ops); tab = 'want'; if (!w.id){ wopen = null; shelfY = 0; } show('book'); toast(w.id ? '直しました' : 'リストに書きました'); } catch (x){ $('w-err').textContent = x.message; } saving = false; };
+$('w-del').onclick = async () => { const b = $('w-del'); if (b.textContent === '消す'){ b.textContent = '本当に消す'; return; } const id = W.id;
+  try { await commit(S => { S.wish = S.wish.filter(x => x.id !== id); S.del[id] = Date.now(); }); wopen = null; tab = 'want'; show('book'); } catch (x){ $('w-err').textContent = x.message; } };
 
 // ---------- 控え（GitHub） ----------
 const b64 = str => { const b = new TextEncoder().encode(str); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
@@ -147,11 +179,11 @@ const api = (path, opt = {}) => fetch(`https://api.github.com/repos/${cfg.repo}$
 const why = r => r.status === 401 ? '鍵が使えません。期限が切れたかもしれません。' : r.status === 403 || r.status === 404 ? '鍵の許可か、控えの置き場所が合っていません。' : `控えに失敗しました（${r.status}）。あとでもう一度試します。`;
 async function read(path){ const r = await api(`/contents/${path}?t=${Date.now()}`); if (r.status === 404) return { sha: null, text: null }; if (!r.ok) throw new Error(why(r)); const j = await r.json(); return { sha: j.sha, raw: (j.content || '').replace(/\n/g, '') }; }
 const write = (path, content, message, sha) => api(`/contents/${path}`, { method: 'PUT', body: JSON.stringify({ message, content, ...(sha ? { sha } : {}) }) });
-const pack = s => ({ version: 1, spins: s.spins.slice().sort((a, b) => a.id < b.id ? -1 : 1), tot: s.tot, sheets: s.sheets, del: s.del });
+const pack = s => ({ version: 1, spins: s.spins.slice().sort((a, b) => a.id < b.id ? -1 : 1), tot: s.tot, sheets: s.sheets, wish: s.wish, del: s.del });
 // 2つの記録を合わせる。同じものは新しいほうを残す（片方が空でも、もう片方は消えない）
 function merge(a, b){ const newer = (x, y) => { const o = { ...x }; for (const k in y) if (!o[k] || y[k].u > o[k].u) o[k] = y[k]; return o; };
   const by = l => Object.fromEntries((l || []).map(x => [x.id, x])), del = { ...(b.del || {}) }; for (const k in a.del) del[k] = Math.max(del[k] || 0, a.del[k]);
-  return { spins: Object.values(newer(by(a.spins), by(b.spins))).filter(x => !(del[x.id] >= x.u)), tot: newer(a.tot, b.tot || {}), sheets: newer(a.sheets, b.sheets || {}), del }; }
+  return { spins: Object.values(newer(by(a.spins), by(b.spins))).filter(x => !(del[x.id] >= x.u)), tot: newer(a.tot, b.tot || {}), sheets: newer(a.sheets, b.sheets || {}), wish: Object.values(newer(by(a.wish), by(b.wish))).filter(x => !(del[x.id] >= x.u)).sort((x, y) => x.id < y.id ? -1 : 1), del }; }
 let busy = false, again = false, lastErr = '', timer;
 const later = () => { clearTimeout(timer); timer = setTimeout(sync, 1500); };
 async function sync(){
@@ -197,6 +229,6 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 navigator.storage?.persist?.().catch(() => {});
 (async () => { try { const [s, c, l, d] = await Promise.all(['state', 'cfg', 'lines', 'draft'].map(k => get('kv', k))); if (s) S = { ...S, ...s }; if (c) cfg = c; if (l) lines = l;
-    status(); if (d){ F = d; show('form'); toast('書きかけを開きました'); } else show('log'); sync();
+    status(); if (d){ if (d.wish){ delete d.wish; W = d; show('wish'); } else { F = d; show('form'); } toast('書きかけを開きました'); } else show('log'); sync();
   } catch { $('v-log').classList.add('on'); $('v-log').innerHTML = '<div class="sheet"><h2>記録を開けませんでした</h2><p class="sub">プライベートブラウズでは使えません。アプリを閉じて、もう一度開いてください。</p></div>'; $('new').hidden = true; } })();
 }
