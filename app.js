@@ -2,7 +2,7 @@
 // 記録と写真は、このスマホの中（IndexedDB）に置く。鍵があれば、非公開の gacha-data に自動で控えを送る。
 //   records.json … 記録の控え（このアプリが書く）
 //   photos/<id>.jpg … 写真の控え（このアプリが書く。1枚1ファイル）
-//   lineups.json … ガチャのラインナップ（Claude が書き、このアプリは読むだけ）
+//   lineups.json … ガチャのラインナップ（gacha-data の自動プログラムと Claude が書き、このアプリは読むだけ）
 {
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -19,10 +19,10 @@ const keys = async st => { const q = (await dbP).transaction(st).objectStore(st)
 const put = async ops => { const t = (await dbP).transaction(['kv', 'photos'], 'readwrite'); ops.forEach(([st, k, v]) => v === undefined ? t.objectStore(st).delete(k) : t.objectStore(st).put(v, k));
   return new Promise((ok, ng) => { t.oncomplete = ok; t.onerror = t.onabort = () => ng(t.error); }); };
 
-// 記録：spins（id・d 日付・s ガチャ・p 金額・n 当たったもの・f 写真のid・u 直した時刻）、tot 全◯種、sheets 台紙の写真、look ページの柄（c 色・k 柄・b 背表紙の色）、want 欲しいもの♡（s ガチャ・n 名前・on 付けているか）、wish まわしたいリスト（id・s ガチャ・p 金額・memo・f 写真・u）、del 消した記録
+// 記録：spins（id・d 日付・s ガチャ・p 金額・n 当たったもの・f 写真のid・u 直した時刻）、tot 全◯種、sheets 台紙の写真、look ページの柄（c 色・k 柄・b 背表紙の色）、info ラインナップを探す手がかり（jan バーコード・url 公式ページ・temp 名前がまだ）、want 欲しいもの♡（s ガチャ・n 名前・on 付けているか）、wish まわしたいリスト（id・s ガチャ・p 金額・memo・f 写真・u）、del 消した記録
 // 控えの管理：rev 今の版、done 控え済みの版、sha 控えの目印、up 送り終えた写真、at 最後に控えた時刻
-let S = { spins: [], tot: {}, sheets: {}, look: {}, want: {}, wish: [], del: {}, rev: 0, done: 0, sha: null, up: {}, at: 0 };
-let cfg = { repo: 'kodama708/gacha-data', token: '' }, lines = {}, view = 'log', F = null, W = null, peta = null;
+let S = { spins: [], tot: {}, sheets: {}, look: {}, want: {}, info: {}, wish: [], del: {}, rev: 0, done: 0, sha: null, up: {}, at: 0 };
+let cfg = { repo: 'kodama708/gacha-data', token: '' }, lines = {}, tried = {}, view = 'log', F = null, W = null, peta = null;
 const keep = () => ['kv', 'state', S];
 const photoIds = (o = S) => new Set([...o.spins.map(x => x.f), ...Object.values(o.sheets).map(x => x.f), ...o.wish.map(x => x.f)].filter(Boolean));
 
@@ -35,6 +35,14 @@ const img = (f, alt, cls = '') => f.startsWith('data:') ? `<img class="${cls}" s
 const shrink = async (file, max, sq) => { const u = URL.createObjectURL(file); try { const im = new Image(); im.src = u; await im.decode();
   const W = im.naturalWidth, H = im.naturalHeight, n = Math.min(W, H), w = sq ? n : W, h = sq ? n : H, k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
   c.getContext('2d').drawImage(im, (W - w) / 2, (H - h) / 2, w, h, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .8); } finally { URL.revokeObjectURL(u); } };
+// 台紙のバーコードを読む（小さくする前の写真で）。読めなければ ''
+let zx; const loadZx = () => zx ||= new Promise((ok, ng) => { const s = document.createElement('script'); s.src = 'lib/zxing-reader.js'; s.onload = () => { ZXingWASM.prepareZXingModule({ overrides: { locateFile: (p, d) => p.endsWith('.wasm') ? new URL('lib/' + p, location.href).href : d + p } }); ok(ZXingWASM); }; s.onerror = () => { zx = null; ng(new Error()); }; document.head.append(s); });
+// low：下の4割だけ（バーコードは台紙の下のほうにある）。白黒にしてコントラストを上げると、よく読める
+async function readJan(file){ const u = URL.createObjectURL(file), end = Date.now() + 9000; try { const Z = await loadZx(), im = new Image(); im.src = u; await im.decode(); const W = im.naturalWidth, H = im.naturalHeight;
+    for (const [low, max, q] of [[1, 1600, 1.8], [1, 2300, 1.8], [0, 1300, 1.8], [0, 2000, 1.8], [1, 1900, 1.4], [0, 2600, 1], [1, 2600, 1.4], [0, 1500, 1.4], [1, 3200, 1.8], [0, 3600, 1.4]]){ if (Date.now() > end) break;
+      const y0 = low ? H * .6 : 0, h = H - y0, k = max / Math.max(W, H), c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(h * k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, y0, W, h, 0, 0, c.width, c.height);
+      const D = x.getImageData(0, 0, c.width, c.height), p = D.data; c.width = 0; for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = (p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11 - 128) * q + 128;
+      for (const r of await Z.readBarcodes(D, { formats: ['EAN13'], tryHarder: true, maxNumberOfSymbols: 4 })) if (/^4[59]\d{11}$/.test(r.text)) return r.text; } } catch (e){ console.warn('barcode', e); } finally { URL.revokeObjectURL(u); } return ''; }
 const badPic = 'この写真は読み込めませんでした。別の写真で試してください。';
 
 // ---------- 計算と表示の部品 ----------
@@ -80,6 +88,19 @@ const missing = (s, a) => { const got = n => a.some(x => same(x.n, n)), L = line
 const wantTip = (s, m) => (m.some(n => n) && !m.some(n => n && wanted(s, n)) ? '<p class="sub tp">欲しいものの丸を押すと、♡が付きます。</p>' : '') + (lines[s] ? '' : `<button class="k lk" data-wadd="${esc(s)}">♡ 欲しいものを書く</button>`);
 function addWant(s){ pop('<h2>欲しいもの</h2><form id="wa"><input class="i" id="wa-n" aria-label="欲しいものの名前" placeholder="名前"><button class="btn2 ok">♡ を付ける</button></form>');
   $('wa').onsubmit = async e => { e.preventDefault(); const n = $('wa-n').value.trim(); if (!n) return; try { await commit(S => setWant(S, s, n, 1)); $('dlg').close(); redraw(); if (items(s).some(x => same(x.n, n))) toast('それは、もう持っています'); } catch (x){ pop(`<p>${esc(x.message)}</p>`); } }; }
+// ラインナップを自動で探す：手がかり（info）を控えに入れると、gacha-data のプログラムが1〜2分で lineups.json に足す
+const tryKey = s => [s, S.info[s]?.jan || '', S.info[s]?.url || ''].join('|');
+const waiting = () => cfg.token ? [...new Set([...S.wish, ...S.spins].map(x => x.s))].filter(s => !lines[s] && tried[s]?.key !== tryKey(s)) : [];
+const seek = s => lines[s] || !cfg.token ? '' : `<p class="sub tp">${tried[s]?.key === tryKey(s) ? `ラインナップは入れられませんでした（${esc(tried[s].why)}）。` : 'ラインナップを公式ページで調べています。1〜2分かかります。'}<button class="k lk sk" data-seek="${esc(s)}">公式ページのアドレスを入れる</button></p>`;
+const PAGE = /^https:\/\/(gashapon\.jp\/products\/detail\.php\?jan_code=\d{13,16}|www\.takaratomy-arts\.co\.jp\/items\/item\.html\?n=Y\d{5,8})/;
+function askPage(s){ pop('<h2>公式ページのアドレス</h2><p class="sub">ガシャポンかタカラトミーアーツの、商品のページを開いて、アドレスを貼ってください。</p><form id="ap"><input class="i" id="ap-u" type="url" aria-label="公式ページのアドレス" placeholder="https://"><p class="err" id="ap-e" role="alert"></p><button class="btn2 ok">これで調べる</button></form>');
+  $('ap').onsubmit = async e => { e.preventDefault(); const m = $('ap-u').value.trim().match(PAGE); if (!m){ $('ap-e').textContent = 'ガシャポンかタカラトミーアーツの、商品のページではないようです。'; return; }
+    try { await commit(S => { S.info[s] = { ...S.info[s], url: m[0], u: Date.now() }; }); $('dlg').close(); redraw(); } catch (x){ $('ap-e').textContent = x.message; } }; }
+// ガチャの名前を、記録・リスト・台紙・柄・♡ ごとまとめて変える
+function rename(S, from, to){ const u = Date.now(); for (const l of [S.spins, S.wish]) for (const x of l) if (x.s === from){ x.s = to; x.u = u; } for (const k of ['tot', 'sheets', 'look', 'info']) if (S[k][from] && !S[k][to]) S[k][to] = { ...S[k][from], u }; if (S.info[to]) delete S.info[to].temp; moveWants(S, from, to); }
+// 名前なしで登録したガチャに、見つかった正式な名前を付ける
+async function applyNames(){ const l = Object.values(lines).filter(x => x.was && x.was !== x.name && W?.s !== x.was && F?.s !== x.was && [...S.spins, ...S.wish].some(y => y.s === x.was)); if (!l.length) return;
+  await commit(S => l.forEach(x => { rename(S, x.was, x.name); S.wish.forEach(w => { if (w.s === x.name && w.p === '' && x.price) w.p = x.price; }); })); if (l.some(x => x.was === open)) open = l.find(x => x.was === open).name; redraw(); }
 // ページの柄：色と柄の名前は、style.css の .c-◯◯ と .k-◯◯ に合わせる
 const LC = { cream: 'クリーム', pink: 'ピンク', sky: '水色', mint: 'ミント', lav: 'ラベンダー', navy: '紺' }, LK = { plain: '無地', dots: '水玉', check: 'チェック', stripe: 'ストライプ', star: '星空', grid: '方眼' };
 const LB = { pink: ['ピンク', '#cb7b89'], red: ['赤', '#c2383f'], orange: ['オレンジ', '#e58a3a'], yellow: ['黄色', '#ecc043'], green: ['緑', '#5f9f68'], sky: ['水色', '#6fb3cf'], navy: ['紺', '#2f4373'], purple: ['紫', '#8d6fb8'], brown: ['茶色', '#8a5f42'], black: ['黒', '#3a3436'] };
@@ -98,7 +119,7 @@ const cover = s => { const f = S.sheets[s]?.f || sorted().find(x => x.s === s &&
 function covers(){ const q = plain($('bq')?.value || ''); const hit = s => plain(s).includes(q); $('shelf').innerHTML = (tab === 'have' ? spun().filter(hit).map(cover) : [...S.wish.slice().reverse().filter(w => hit(w.s)).map(w => `<button class="cv ${lookOf(w.s)}" style="${spine(S.look[w.s]?.b)}" data-w="${esc(w.id)}"><span class="ph" style="--c:${COL[hs(w.s) % 5]}">${w.f ? img(w.f, '') : ''}</span><b>${esc(w.s)}</b></button>`), ...unspun().filter(hit).map(cover)]).join('') || '<p class="sub">見つかりませんでした。</p>'; fill(); }
 function wishPage(w){ const m = missing(w.s, []), url = lines[w.s]?.url;
   return `<div class="sheet ${lookOf(w.s)}"><div class="top"><h2>${esc(w.s)}</h2>${w.p === '' ? '' : `<span class="cnt">${yen(w.p)}</span>`}</div>${w.memo ? `<p class="wm">${esc(w.memo)}</p>` : ''}
-  ${m.length ? `<div class="grid">${m.map(n => dot(w.s, n)).join('')}</div>` : ''}${wantTip(w.s, m)}
+  ${m.length ? `<div class="grid">${m.map(n => dot(w.s, n)).join('')}</div>` : ''}${wantTip(w.s, m)}${seek(w.s)}
   <div class="dai"><button class="k lk" data-wed>直す・消す</button><button class="k lk" data-look="${esc(w.s)}">柄と背表紙を変える</button>${/^https:\/\//.test(url || '') ? `<a class="k of" href="${esc(url)}" target="_blank" rel="noopener">公式ページを見る</a>` : ''}${w.f ? `<button class="dp" data-wph>${img(w.f, '写真')}</button>` : ''}</div></div>`; }
 const adding = () => view === 'book' && tab === 'want' && !open && !wopen;
 const fab = () => { $('new').hidden = ['form', 'wish', 'set'].includes(view); $('new').textContent = adding() ? '＋ まわしたい' : view === 'book' && just && open === just.s ? 'もう1回！' : '回した！'; };
@@ -112,7 +133,7 @@ function book(){ if (open && !names().includes(open)) open = null; const w = S.w
   if ($('bq')){ $('bq').value = q; $('bq').oninput = covers; } if (n) covers(); }
 function page(s){ const a = items(s), L = lines[s]?.items, t = L?.length || totOf(s), miss = missing(s, a), n = a.reduce((c, x) => c + x.l.length, 0), sh = S.sheets[s]?.f, url = lines[s]?.url;
   return `<div class="sheet ${lookOf(s)}"><div class="top"><div><h2>${esc(s)}</h2><p class="sub">${n ? `${n}回・${yen(sum(a.flatMap(x => x.l)))}` : 'まだ回していません'}</p></div>${left(s) === 0 ? '<span class="comp">コンプ！</span>' : `<span class="cnt">${a.length}<small>${t ? ` / ${t}種` : '種'}</small></span>`}</div>
-  <div class="grid">${a.map(x => `<div class="cell">${sticker(x.n, x.f, { tag: 'button', dup: x.l.length, at: `data-s="${esc(s)}" data-n="${esc(x.n)}"`, cls: peta === s + '|' + x.n ? 'peta' : '', love: wanted(s, x.n) })}<p>${esc(x.n)}</p></div>`).join('')}${miss.map(n => dot(s, n)).join('')}</div>${left(s) === 0 ? '' : wantTip(s, miss)}
+  <div class="grid">${a.map(x => `<div class="cell">${sticker(x.n, x.f, { tag: 'button', dup: x.l.length, at: `data-s="${esc(s)}" data-n="${esc(x.n)}"`, cls: peta === s + '|' + x.n ? 'peta' : '', love: wanted(s, x.n) })}<p>${esc(x.n)}</p></div>`).join('')}${miss.map(n => dot(s, n)).join('')}</div>${left(s) === 0 ? '' : wantTip(s, miss)}${seek(s)}
   <div class="dai"><label><span class="k">${sh ? '台紙の写真を変える' : '台紙の写真を貼る'}</span><input class="vh" type="file" accept="image/*" data-df="${esc(s)}"></label><button class="k lk of" data-look="${esc(s)}">柄と背表紙を変える</button>${/^https:\/\//.test(url || '') ? `<a class="k of" href="${esc(url)}" target="_blank" rel="noopener">公式ページを見る</a>` : ''}${sh ? `<button class="dp" data-dai="${esc(s)}">${img(sh, '台紙の写真')}</button>` : ''}</div></div>`; }
 function total(){ const ym = today().slice(0, 7), m = S.spins.filter(x => x.d.startsWith(ym)), mo = {}; S.spins.forEach(x => { const k = x.d.slice(0, 7); mo[k] = (mo[k] || 0) + (+x.p || 0); });
   const bars = (r, c) => { const mx = Math.max(1, ...r.map(x => x[1])); return r.map(([l, v]) => `<div class="bar ${c}"><p><span>${esc(l)}</span><span>${yen(v)}</span></p><i style="width:${Math.max(3, v / mx * 100)}%"></i></div>`).join(''); };
@@ -148,7 +169,7 @@ $('new').onclick = () => { if (adding()){ W = { id: '', s: '', p: '', memo: '', 
 $('v-log').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; const x = S.spins.find(x => x.id === b.dataset.id); F = { ...x, t: totOf(x.s) || '' }; show('form'); };
 $('v-book').onclick = e => { const h = e.target.closest('[data-wn]'), a = e.target.closest('[data-wadd]'); if (a) return addWant(a.dataset.wadd);
   if (h){ const { ws, wn } = h.dataset, on = !wanted(ws, wn); return commit(S => setWant(S, ws, wn, on)).then(redraw, x => pop(`<p>${esc(x.message)}</p>`)); }
-  const l = e.target.closest('[data-look]'); if (l) return pickLook(l.dataset.look);
+  const l = e.target.closest('[data-look]'); if (l) return pickLook(l.dataset.look); const sk = e.target.closest('[data-seek]'); if (sk) return askPage(sk.dataset.seek);
   const o = e.target.closest('[data-open]'); if (o){ shelfY = $('v-book').scrollTop; open = o.dataset.open; return show('book'); }
   const t = e.target.closest('[data-tab]'); if (t){ tab = t.dataset.tab; if ($('bq')) $('bq').value = ''; return show('book'); }
   const c = e.target.closest('[data-w]'); if (c){ shelfY = $('v-book').scrollTop; wopen = c.dataset.w; return show('book'); }
@@ -179,7 +200,7 @@ async function commit(change, ops = []){ const old = S; S = JSON.parse(JSON.stri
   try { await put([keep(), ...ops]); } catch (e){ S = old; throw new Error('保存できませんでした。スマホの空き容量を確かめてください。'); } status(); later(); }
 $('v-book').onchange = async e => { const s = e.target.dataset.df, file = e.target.files?.[0]; if (!s || !file) return;
   let v; try { v = await shrink(file, 1000, false); } catch { return pop(`<p>${badPic}</p>`); }
-  const id = newId(); try { await commit(S => { S.sheets[s] = { f: id, u: Date.now() }; }, [['photos', id, v]]); redraw(); } catch (x){ pop(`<p>${esc(x.message)}</p>`); } };
+  const id = newId(), jan = lines[s] ? '' : await readJan(file); try { await commit(S => { S.sheets[s] = { f: id, u: Date.now() }; if (jan) S.info[s] = { ...S.info[s], jan, u: Date.now() }; }, [['photos', id, v]]); redraw(); } catch (x){ pop(`<p>${esc(x.message)}</p>`); } };
 let saving = false;
 $('form').onsubmit = async e => { e.preventDefault(); if (saving) return; const f = F, s = f.s.trim(), n = f.n.trim();
   const er = !s ? 'ガチャの名前を入れてください。' : f.p === '' ? '金額を入れてください。' : !n ? '当たったものを入れてください。' : !f.d ? '回した日を入れてください。' : ''; $('err').textContent = er; if (er) return;
@@ -202,15 +223,15 @@ function party(n, name, next){ const c = name ? ['#e0567a', '#f08ba4', '#f7b9c6'
 // ---------- まわしたいリスト ----------
 const wpic = () => { $('w-pic').innerHTML = (W.f ? sticker('写真', W.f) : '<span class="q">写真</span>') + `<span class="k">${W.f ? '写真を変える' : '写真をえらぶ'}</span>`; fill(); draft(); };
 function wish(){ $('w-t').textContent = W.id ? 'まわしたいガチャを直す' : 'まわしたいガチャ'; $('w-ok').textContent = W.id ? '直す' : '書いておく'; $('w-del').style.display = W.id ? '' : 'none'; $('w-del').textContent = '消す'; $('w-err').textContent = '';
-  $('w-s').value = W.s; $('w-p').value = W.p; $('w-m').value = W.memo; wpic(); }
+  $('w-s').value = W.s; $('w-p').value = W.p; $('w-m').value = W.memo; $('w-jan').textContent = ''; wpic(); }
 $('w-s').oninput = e => { W.s = e.target.value; draft(); }; $('w-p').oninput = e => { W.p = e.target.value; draft(); }; $('w-m').oninput = e => { W.memo = e.target.value; draft(); };
-$('w-f').onchange = async e => { const file = e.target.files[0], w0 = W; e.target.value = ''; if (!file || !w0) return; try { w0.f = await shrink(file, 1000, false); if (W === w0){ $('w-err').textContent = ''; wpic(); } } catch { $('w-err').textContent = badPic; } };
+$('w-f').onchange = async e => { const file = e.target.files[0], w0 = W; e.target.value = ''; if (!file || !w0) return; try { w0.f = await shrink(file, 1000, false); if (W === w0){ $('w-err').textContent = ''; w0.jan = ''; $('w-jan').textContent = 'バーコードを読んでいます…'; wpic(); } const j = await readJan(file); w0.jan = j; if (W === w0){ $('w-jan').textContent = j ? 'バーコードを読めました。名前は空のままでも、自動で入ります。' : 'バーコードは読めませんでした。名前を入れてください。'; draft(); } } catch { $('w-err').textContent = badPic; } };
 $('w-back').onclick = () => { tab = 'want'; show('book'); };
-$('w-form').onsubmit = async e => { e.preventDefault(); if (saving) return; const w = W, s = w.s.trim(); if (!s){ $('w-err').textContent = 'ガチャの名前を入れてください。'; return; }
+$('w-form').onsubmit = async e => { e.preventDefault(); if (saving) return; const w = W, temp = !w.s.trim() && w.jan && cfg.token, s = w.s.trim() || (temp ? `名前を調べています（${w.jan.slice(-4)}）` : ''); if (!s){ $('w-err').textContent = w.f ? 'ガチャの名前を入れてください。バーコードがはっきり写った写真なら、名前は空でも大丈夫です。' : 'ガチャの名前か、台紙の写真を入れてください。'; return; }
   if (S.wish.some(y => y.id !== w.id && plain(y.s) === plain(s))){ $('w-err').textContent = '同じ名前のガチャが、もうリストにあります。'; return; }
   saving = true; const ops = []; let pid = w.f; if (pid.startsWith('data:')){ pid = newId(); ops.push(['photos', pid, w.f]); }
   const x = { id: w.id || newId(), s, p: w.p === '' ? '' : +w.p, memo: w.memo.trim(), f: pid, u: Date.now() };
-  try { await commit(S => { if (w.id) moveWants(S, S.wish.find(y => y.id === w.id)?.s ?? s, s); S.wish = w.id ? S.wish.map(y => y.id === x.id ? x : y) : S.wish.concat(x); }, ops); tab = 'want'; if (!w.id){ wopen = null; shelfY = 0; } show('book'); toast(w.id ? '直しました' : 'リストに書きました'); } catch (x){ $('w-err').textContent = x.message; } saving = false; };
+  try { await commit(S => { if (w.id) moveWants(S, S.wish.find(y => y.id === w.id)?.s ?? s, s); S.wish = w.id ? S.wish.map(y => y.id === x.id ? x : y) : S.wish.concat(x); if (w.jan) S.info[s] = { ...S.info[s], jan: w.jan, ...(temp ? { temp: 1 } : {}), u: Date.now() }; }, ops); tab = 'want'; if (!w.id){ wopen = null; shelfY = 0; } show('book'); toast(w.id ? '直しました' : 'リストに書きました'); } catch (x){ $('w-err').textContent = x.message; } saving = false; };
 $('w-del').onclick = async () => { const b = $('w-del'); if (b.textContent === '消す'){ b.textContent = '本当に消す'; return; } const id = W.id;
   try { await commit(S => { S.wish = S.wish.filter(x => x.id !== id); S.del[id] = Date.now(); }); wopen = null; tab = 'want'; show('book'); } catch (x){ $('w-err').textContent = x.message; } };
 
@@ -221,11 +242,11 @@ const api = (path, opt = {}) => fetch(`https://api.github.com/repos/${cfg.repo}$
 const why = r => r.status === 401 ? '鍵が使えません。期限が切れたかもしれません。' : r.status === 403 || r.status === 404 ? '鍵の許可か、控えの置き場所が合っていません。' : `控えに失敗しました（${r.status}）。あとでもう一度試します。`;
 async function read(path){ const r = await api(`/contents/${path}?t=${Date.now()}`); if (r.status === 404) return { sha: null, text: null }; if (!r.ok) throw new Error(why(r)); const j = await r.json(); return { sha: j.sha, raw: (j.content || '').replace(/\n/g, '') }; }
 const write = (path, content, message, sha) => api(`/contents/${path}`, { method: 'PUT', body: JSON.stringify({ message, content, ...(sha ? { sha } : {}) }) });
-const pack = s => ({ version: 1, spins: s.spins.slice().sort((a, b) => a.id < b.id ? -1 : 1), tot: s.tot, sheets: s.sheets, look: s.look, want: s.want, wish: s.wish, del: s.del });
+const pack = s => ({ version: 1, spins: s.spins.slice().sort((a, b) => a.id < b.id ? -1 : 1), tot: s.tot, sheets: s.sheets, look: s.look, want: s.want, info: s.info, wish: s.wish, del: s.del });
 // 2つの記録を合わせる。同じものは新しいほうを残す（片方が空でも、もう片方は消えない）
 function merge(a, b){ const newer = (x, y) => { const o = { ...x }; for (const k in y) if (!o[k] || y[k].u > o[k].u) o[k] = y[k]; return o; };
   const by = l => Object.fromEntries((l || []).map(x => [x.id, x])), del = { ...(b.del || {}) }; for (const k in a.del) del[k] = Math.max(del[k] || 0, a.del[k]);
-  return { spins: Object.values(newer(by(a.spins), by(b.spins))).filter(x => !(del[x.id] >= x.u)), tot: newer(a.tot, b.tot || {}), sheets: newer(a.sheets, b.sheets || {}), look: newer(a.look, b.look || {}), want: newer(a.want, b.want || {}), wish: Object.values(newer(by(a.wish), by(b.wish))).filter(x => !(del[x.id] >= x.u)).sort((x, y) => x.id < y.id ? -1 : 1), del }; }
+  return { spins: Object.values(newer(by(a.spins), by(b.spins))).filter(x => !(del[x.id] >= x.u)), tot: newer(a.tot, b.tot || {}), sheets: newer(a.sheets, b.sheets || {}), look: newer(a.look, b.look || {}), want: newer(a.want, b.want || {}), info: newer(a.info, b.info || {}), wish: Object.values(newer(by(a.wish), by(b.wish))).filter(x => !(del[x.id] >= x.u)).sort((x, y) => x.id < y.id ? -1 : 1), del }; }
 let busy = false, again = false, lastErr = '', timer;
 const later = () => { clearTimeout(timer); timer = setTimeout(sync, 1500); };
 async function sync(){
@@ -234,7 +255,8 @@ async function sync(){
   busy = true; lastErr = ''; status(); let ok = false;
   try {
     const l = await read('lineups.json');
-    if (l.raw){ try { const m = {}; for (const x of JSON.parse(unb64(l.raw)).lineups) if (x.name && Array.isArray(x.items)) m[x.name] = x; if (JSON.stringify(m) !== JSON.stringify(lines)){ lines = m; await put([['kv', 'lines', lines]]); redraw(); } } catch {} }
+    if (l.raw){ try { const m = {}; const J = JSON.parse(unb64(l.raw)), t = J.tried || {}; for (const x of J.lineups) if (x.name && Array.isArray(x.items)) m[x.name] = x; if (JSON.stringify([m, t]) !== JSON.stringify([lines, tried])){ lines = m; tried = t; await put([['kv', 'lines', lines], ['kv', 'tried', tried]]); redraw(); } } catch {} }
+    await applyNames();
     // 1. まだ送っていない写真を送る
     const have = new Set(await keys('photos'));
     for (const id of photoIds()) if (have.has(id) && !S.up[id]){ const v = await get('photos', id); if (!v) continue; const r = await write(`photos/${id}.jpg`, v.split(',')[1], '写真の控え');
@@ -251,7 +273,9 @@ async function sync(){
     for (const id of photoIds()) if (!now.has(id)){ const r = await read(`photos/${id}.jpg`); if (!r.raw) continue; S.up[id] = 1; await put([['photos', id, 'data:image/jpeg;base64,' + r.raw], keep()]); got = true; }
     S.at = Date.now(); await put([keep()]); if (got) redraw(); ok = true;
   } catch (e){ lastErr = e instanceof TypeError ? 'ネットにつながりませんでした。あとでもう一度試します。' : e.message; }
-  busy = false; status(); if (view === 'set') now(); if (again){ again = false; later(); } return ok; }
+  busy = false; status(); if (view === 'set') now(); if (again){ again = false; later(); } if (ok) peek(); return ok; }
+// 調べている間は、結果を見に行く（だんだん間をあけて、最大6回）
+let peeks = 0, peekKey = '', peekT; function peek(){ const k = waiting().map(tryKey).join(); if (k !== peekKey){ peekKey = k; peeks = 0; } clearTimeout(peekT); if (k && peeks < 6) peekT = setTimeout(() => { peeks++; sync(); }, [40, 30, 30, 60, 120, 240][peeks] * 1000); }
 function status(){ const left = S.rev !== S.done || [...photoIds()].some(f => !S.up[f]);
   $('stat-t').textContent = !cfg.token ? '控えなし' : busy ? '控えています…' : lastErr ? '控えできません' : left ? '控え待ち' : '控えOK'; $('stat').classList.toggle('bad', !cfg.token || !!lastErr); }
 
@@ -270,7 +294,7 @@ addEventListener('online', sync); addEventListener('offline', status);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ redraw(); sync(); } });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 navigator.storage?.persist?.().catch(() => {});
-(async () => { try { const [s, c, l, d] = await Promise.all(['state', 'cfg', 'lines', 'draft'].map(k => get('kv', k))); if (s) S = { ...S, ...s }; if (c) cfg = c; if (l) lines = l;
+(async () => { try { const [s, c, l, d, t] = await Promise.all(['state', 'cfg', 'lines', 'draft', 'tried'].map(k => get('kv', k))); if (s) S = { ...S, ...s }; if (c) cfg = c; if (l) lines = l; if (t) tried = t;
     status(); if (d){ if (d.wish){ delete d.wish; W = d; show('wish'); } else { F = d; show('form'); } toast('書きかけを開きました'); } else show('log'); sync();
   } catch { $('v-log').classList.add('on'); $('v-log').innerHTML = '<div class="sheet"><h2>記録を開けませんでした</h2><p class="sub">プライベートブラウズでは使えません。アプリを閉じて、もう一度開いてください。</p></div>'; $('new').hidden = true; } })();
 }
