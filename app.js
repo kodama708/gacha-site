@@ -65,7 +65,7 @@ function log(){ const Y = new Map(), last = sorted()[0]?.d || '';
 $('v-log').addEventListener('toggle', e => { const k = e.target.dataset?.k; if (k){ opened.set(k, e.target.open); fill(); } }, true);
 // ずかん：表紙（台紙の写真と名前だけ）の一覧。押すと、そのガチャのページ（open）が開く
 // tab：have あつめた／want まわしたい。want は、リスト（wish）と、ラインナップだけ入れてまだ回していないガチャ
-let open = null, wopen = null, tab = 'have', shelfY = 0;
+let open = null, wopen = null, tab = 'have', shelfY = 0, just = null; // just：いま貼ったばかりの記録（ガチャと日付）
 const unspun = () => { const h = new Set([...spun(), ...S.wish.map(w => w.s)]); return Object.keys(lines).filter(s => !h.has(s)); };
 const cover = s => { const f = S.sheets[s]?.f || sorted().find(x => x.s === s && x.f)?.f; return `<button class="cv" data-open="${esc(s)}"><span class="ph" style="--c:${COL[hs(s) % 5]}">${f ? img(f, '') : ''}</span><b>${esc(s)}</b></button>`; };
 function covers(){ const q = plain($('bq')?.value || ''); const hit = s => plain(s).includes(q); $('shelf').innerHTML = (tab === 'have' ? spun().filter(hit).map(cover) : [...S.wish.slice().reverse().filter(w => hit(w.s)).map(w => `<button class="cv" data-w="${esc(w.id)}"><span class="ph" style="--c:${COL[hs(w.s) % 5]}">${w.f ? img(w.f, '') : ''}</span><b>${esc(w.s)}</b></button>`), ...unspun().filter(hit).map(cover)]).join('') || '<p class="sub">見つかりませんでした。</p>'; fill(); }
@@ -74,7 +74,7 @@ function wishPage(w){ const L = lines[w.s]?.items, url = lines[w.s]?.url;
   ${L ? `<div class="grid">${L.map(n => `<div class="cell"><div class="q nm"><span>${esc(n)}</span></div></div>`).join('')}</div>` : ''}
   <div class="dai"><button class="k lk" data-wed>直す・消す</button>${/^https:\/\//.test(url || '') ? `<a class="k of" href="${esc(url)}" target="_blank" rel="noopener">公式ページを見る</a>` : ''}${w.f ? `<button class="dp" data-wph>${img(w.f, '写真')}</button>` : ''}</div></div>`; }
 const adding = () => view === 'book' && tab === 'want' && !open && !wopen;
-const fab = () => { $('new').hidden = ['form', 'wish', 'set'].includes(view); $('new').textContent = adding() ? '＋ まわしたい' : '回した！'; };
+const fab = () => { $('new').hidden = ['form', 'wish', 'set'].includes(view); $('new').textContent = adding() ? '＋ まわしたい' : view === 'book' && just && open === just.s ? 'もう1回！' : '回した！'; };
 function book(){ if (open && !names().includes(open)) open = null; const w = S.wish.find(w => w.id === wopen); if (!w) wopen = null; fab();
   if (w){ $('v-book').innerHTML = `<button class="bk" data-shelf>← 一覧にもどる</button>${wishPage(w)}`; return; }
   if (open){ $('v-book').innerHTML = `<button class="bk" data-shelf>← 一覧にもどる</button>${page(open)}`; peta = null; return; }
@@ -103,23 +103,26 @@ function chips(){ const s = F.s.trim(), n = spun().slice(0, 5), rest = names().l
   $('pic').innerHTML = (F.f ? sticker('写真', F.f) : '<span class="q">写真</span>') + `<span class="k">${F.f ? '写真を変える' : '写真をえらぶ'}</span>`; fill(); draft(); }
 function form(){ $('f-t').textContent = F.id ? '記録を直す' : '何が出た？'; $('ok').textContent = F.id ? '直す' : 'シールを貼る'; $('del').style.display = F.id ? '' : 'none'; $('del').textContent = '消す'; $('err').textContent = '';
   $('i-s').value = F.s; $('i-t').value = F.t; $('i-p').value = F.p; $('i-n').value = F.n; $('i-d').value = F.d; chips(); }
-function show(v){ if (v !== 'form' && F || v !== 'wish' && W){ if (v !== 'form') F = null; if (v !== 'wish') W = null; draft(); }
+function show(v){ if (v !== 'book' && v !== 'form') just = null; if (v !== 'form' && F || v !== 'wish' && W){ if (v !== 'form') F = null; if (v !== 'wish') W = null; draft(); }
   view = v; for (const k of ['log', 'book', 'sum', 'form', 'wish', 'set']) $('v-' + k).classList.toggle('on', k === v); fab();
   document.querySelectorAll('nav button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('v-' + v).scrollTop = 0; ({ log, book, sum: total, form, wish, set })[v](); fill(); }
 const redraw = () => { if (['log', 'book', 'sum'].includes(view)){ const e = $('v-' + view), y = e.scrollTop; ({ log, book, sum: total })[view](); fill(); e.scrollTop = y; } };
-document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (b){ open = wopen = null; tab = 'have'; show(b.dataset.v); } };
+document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (b){ open = wopen = just = null; tab = 'have'; show(b.dataset.v); } };
 $('stat').onclick = () => show('set'); $('back').onclick = () => show('log');
 $('new').onclick = () => { if (adding()){ W = { id: '', s: '', p: '', memo: '', f: '' }; return show('wish'); }
   const w = view === 'book' && S.wish.find(w => w.id === wopen); // まわしたいガチャのページから：名前と金額を入れておく
-  F = { id: '', d: today(), s: w ? w.s : '', t: w ? totOf(w.s) || '' : '', p: w ? w.p : '', n: '', f: '', wid: w ? w.id : '' }; show('form'); };
+  // ガチャのページから：そのガチャの名前と金額を入れておく。貼った直後なら、日付も同じ日にする（続けて回したとき用）
+  const o = view === 'book' && !w && open, s = w ? w.s : o || '', p = w ? w.p : o ? sorted().find(x => x.s === o)?.p ?? lines[o]?.price ?? '' : '';
+  F = { id: '', d: o && just?.s === o ? just.d : today(), s, t: s ? totOf(s) || '' : '', p, n: '', f: '', wid: w ? w.id : '' }; show('form');
+  if (s && p !== '') $('nL').scrollIntoView({ block: 'start' }); };
 $('v-log').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; const x = S.spins.find(x => x.id === b.dataset.id); F = { ...x, t: totOf(x.s) || '' }; show('form'); };
 $('v-book').onclick = e => { const o = e.target.closest('[data-open]'); if (o){ shelfY = $('v-book').scrollTop; open = o.dataset.open; return show('book'); }
   const t = e.target.closest('[data-tab]'); if (t){ tab = t.dataset.tab; if ($('bq')) $('bq').value = ''; return show('book'); }
   const c = e.target.closest('[data-w]'); if (c){ shelfY = $('v-book').scrollTop; wopen = c.dataset.w; return show('book'); }
   const w = S.wish.find(w => w.id === wopen); if (w && e.target.closest('[data-wed]')){ W = { ...w }; return show('wish'); }
   if (w && e.target.closest('[data-wph]')) return pop(img(w.f, '写真', 'big'));
-  if (e.target.closest('[data-shelf]')){ open = wopen = null; show('book'); $('v-book').scrollTop = shelfY; return; }
+  if (e.target.closest('[data-shelf]')){ open = wopen = just = null; show('book'); $('v-book').scrollTop = shelfY; return; }
   const d = e.target.closest('[data-dai]'); if (d) return pop(img(S.sheets[d.dataset.dai].f, '台紙の写真', 'big'));
   const b = e.target.closest('button[data-n]'); if (!b) return; const x = items(b.dataset.s).find(x => x.n === b.dataset.n);
   pop(`${sticker(x.n, x.f, { dup: x.l.length })}<h2>${esc(x.n)}</h2><p class="sub">${esc(b.dataset.s)}</p><ul>${x.l.slice().reverse().map(y => `<li><span>${y.d.slice(0, 4)}年${day(y.d)}</span><span>${yen(y.p)}</span></li>`).join('')}</ul>`); };
@@ -153,7 +156,7 @@ $('form').onsubmit = async e => { e.preventDefault(); if (saving) return; const 
   try { await commit(S => { if (!lines[s] && (+f.t || 0) !== (S.tot[s]?.n || 0) && (+f.t || f.id)) S.tot[s] = { n: +f.t || 0, u: now }; S.spins = f.id ? S.spins.map(y => y.id === x.id ? x : y) : S.spins.concat(x);
       // 回したら、まわしたいリストから外す。写真は、台紙がまだなければ台紙に使う
       if (!f.id) for (const w of S.wish.filter(w => w.id === f.wid || plain(w.s) === plain(s))){ if (w.f && !S.sheets[s]) S.sheets[s] = { f: w.f, u: now }; S.wish = S.wish.filter(y => y !== w); S.del[w.id] = now; } }, ops);
-    if (f.id) show('log'); else { opened.set(x.d.slice(0, 4), true); opened.set(x.d.slice(0, 7), true); peta = s + '|' + n; open = s; wopen = null; tab = 'have'; shelfY = 0; show('book'); } } catch (x){ $('err').textContent = x.message; } saving = false; };
+    if (f.id) show('log'); else { opened.set(x.d.slice(0, 4), true); opened.set(x.d.slice(0, 7), true); peta = s + '|' + n; open = s; just = { s, d: x.d }; wopen = null; tab = 'have'; shelfY = 0; show('book'); } } catch (x){ $('err').textContent = x.message; } saving = false; };
 $('del').onclick = async () => { const b = $('del'); if (b.textContent === '消す'){ b.textContent = '本当に消す'; return; } const id = F.id;
   try { await commit(S => { S.spins = S.spins.filter(x => x.id !== id); S.del[id] = Date.now(); }); show('log'); } catch (x){ $('err').textContent = x.message; } };
 
