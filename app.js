@@ -19,7 +19,7 @@ const keys = async st => { const q = (await dbP).transaction(st).objectStore(st)
 const put = async ops => { const t = (await dbP).transaction(['kv', 'photos'], 'readwrite'); ops.forEach(([st, k, v]) => v === undefined ? t.objectStore(st).delete(k) : t.objectStore(st).put(v, k));
   return new Promise((ok, ng) => { t.oncomplete = ok; t.onerror = t.onabort = () => ng(t.error); }); };
 
-// 記録：spins（id・d 日付・s ガチャ・p 金額・n 当たったもの・f 写真のid・u 直した時刻）、tot 全◯種、sheets 台紙の写真、look ページの柄（c 色・k 柄）、want 欲しいもの♡（s ガチャ・n 名前・on 付けているか）、wish まわしたいリスト（id・s ガチャ・p 金額・memo・f 写真・u）、del 消した記録
+// 記録：spins（id・d 日付・s ガチャ・p 金額・n 当たったもの・f 写真のid・u 直した時刻）、tot 全◯種、sheets 台紙の写真、look ページの柄（c 色・k 柄・b 背表紙の色）、want 欲しいもの♡（s ガチャ・n 名前・on 付けているか）、wish まわしたいリスト（id・s ガチャ・p 金額・memo・f 写真・u）、del 消した記録
 // 控えの管理：rev 今の版、done 控え済みの版、sha 控えの目印、up 送り終えた写真、at 最後に控えた時刻
 let S = { spins: [], tot: {}, sheets: {}, look: {}, want: {}, wish: [], del: {}, rev: 0, done: 0, sha: null, up: {}, at: 0 };
 let cfg = { repo: 'kodama708/gacha-data', token: '' }, lines = {}, view = 'log', F = null, W = null, peta = null;
@@ -81,16 +81,19 @@ function addWant(s){ pop('<h2>欲しいもの</h2><form id="wa"><input class="i"
   $('wa').onsubmit = async e => { e.preventDefault(); const n = $('wa-n').value.trim(); if (!n) return; try { await commit(S => setWant(S, s, n, 1)); $('dlg').close(); redraw(); if (items(s).some(x => same(x.n, n))) toast('それは、もう持っています'); } catch (x){ pop(`<p>${esc(x.message)}</p>`); } }; }
 // ページの柄：色と柄の名前は、style.css の .c-◯◯ と .k-◯◯ に合わせる
 const LC = { cream: 'クリーム', pink: 'ピンク', sky: '水色', mint: 'ミント', lav: 'ラベンダー', navy: '紺' }, LK = { plain: '無地', dots: '水玉', check: 'チェック', stripe: 'ストライプ', star: '星空', grid: '方眼' };
+const LB = { pink: ['ピンク', '#cb7b89'], red: ['赤', '#c2383f'], orange: ['オレンジ', '#e58a3a'], yellow: ['黄色', '#ecc043'], green: ['緑', '#5f9f68'], sky: ['水色', '#6fb3cf'], navy: ['紺', '#2f4373'], purple: ['紫', '#8d6fb8'], brown: ['茶色', '#8a5f42'], black: ['黒', '#3a3436'] };
+const spine = b => `--sp:${(LB[b] || LB.pink)[1]}`;
 const skin = (c, k) => `lk-on c-${LC[c] ? c : 'cream'} k-${LK[k] ? k : 'plain'}`, lookOf = s => skin(S.look[s]?.c, S.look[s]?.k);
-function pickLook(s){ let { c = 'cream', k = 'plain' } = S.look[s] || {};
-  pop(`<h2>ページの柄</h2><div id="lp"></div><p class="lh">色</p><div class="lg" id="lc"></div><p class="lh">柄</p><div class="lg" id="lk"></div><button class="btn2 ok" id="lo">この柄にする</button>`);
-  const draw = () => { $('lp').className = 'pv ' + skin(c, k); $('lp').innerHTML = `<b>${esc(s)}</b><span>こんなページになります</span>`;
+function pickLook(s){ let { c = 'cream', k = 'plain', b: sp = 'pink' } = S.look[s] || {};
+  pop(`<h2>柄と背表紙</h2><div id="lp"></div><p class="lh">色</p><div class="lg" id="lc"></div><p class="lh">柄</p><div class="lg" id="lk"></div><p class="lh">背表紙の色</p><div class="ls" id="lb"></div><button class="btn2 ok" id="lo">これにする</button>`);
+  const draw = () => { $('lp').className = 'pv ' + skin(c, k); $('lp').style = spine(sp); $('lb').innerHTML = Object.keys(LB).map(x => `<button data-b="${x}" aria-pressed="${x === sp}" aria-label="${LB[x][0]}" style="${spine(x)}"></button>`).join(''); $('lp').innerHTML = `<b>${esc(s)}</b><span>こんなページになります</span>`;
     $('lc').innerHTML = Object.keys(LC).map(x => `<button data-c="${x}" aria-pressed="${x === c}"><i class="${skin(x, 'plain')}"></i>${LC[x]}</button>`).join(''); $('lk').innerHTML = Object.keys(LK).map(x => `<button data-k="${x}" aria-pressed="${x === k}"><i class="${skin(c, x)}"></i>${LK[x]}</button>`).join(''); };
   $('lc').onclick = e => { const b = e.target.closest('button'); if (b){ c = b.dataset.c; draw(); } }; $('lk').onclick = e => { const b = e.target.closest('button'); if (b){ k = b.dataset.k; draw(); } };
-  $('lo').onclick = async () => { try { await commit(S => { S.look[s] = { c, k, u: Date.now() }; }); $('dlg').close(); redraw(); } catch (x){ pop(`<p>${esc(x.message)}</p>`); } }; draw(); }
+  $('lb').onclick = e => { const b = e.target.closest('button'); if (b){ sp = b.dataset.b; draw(); } };
+  $('lo').onclick = async () => { try { await commit(S => { S.look[s] = { c, k, b: sp, u: Date.now() }; }); $('dlg').close(); redraw(); } catch (x){ pop(`<p>${esc(x.message)}</p>`); } }; draw(); }
 // まだ出ていないものの数。全部で何種類か分からなければ null
 const left = s => { const a = items(s), L = lines[s]?.items; return L?.length ? L.filter(n => !a.some(x => x.n === n)).length : totOf(s) ? Math.max(0, totOf(s) - a.length) : null; };
-const cover = s => { const f = S.sheets[s]?.f || sorted().find(x => x.s === s && x.f)?.f, l = left(s); return `<button class="cv ${lookOf(s)}" data-open="${esc(s)}"><span class="ph" style="--c:${COL[hs(s) % 5]}">${f ? img(f, '') : ''}</span>${tab === 'have' && l != null ? `<span class="tag${l ? '' : ' all'}">${l ? `あと${l}種` : 'コンプ！'}</span>` : ''}<b>${esc(s)}</b></button>`; };
+const cover = s => { const f = S.sheets[s]?.f || sorted().find(x => x.s === s && x.f)?.f, l = left(s); return `<button class="cv ${lookOf(s)}" style="${spine(S.look[s]?.b)}" data-open="${esc(s)}"><span class="ph" style="--c:${COL[hs(s) % 5]}">${f ? img(f, '') : ''}</span>${tab === 'have' && l != null ? `<span class="tag${l ? '' : ' all'}">${l ? `あと${l}種` : 'コンプ！'}</span>` : ''}<b>${esc(s)}</b></button>`; };
 function covers(){ const q = plain($('bq')?.value || ''); const hit = s => plain(s).includes(q); $('shelf').innerHTML = (tab === 'have' ? spun().filter(hit).map(cover) : [...S.wish.slice().reverse().filter(w => hit(w.s)).map(w => `<button class="cv" data-w="${esc(w.id)}"><span class="ph" style="--c:${COL[hs(w.s) % 5]}">${w.f ? img(w.f, '') : ''}</span><b>${esc(w.s)}</b></button>`), ...unspun().filter(hit).map(cover)]).join('') || '<p class="sub">見つかりませんでした。</p>'; fill(); }
 function wishPage(w){ const m = missing(w.s, []), url = lines[w.s]?.url;
   return `<div class="sheet"><div class="top"><h2>${esc(w.s)}</h2>${w.p === '' ? '' : `<span class="cnt">${yen(w.p)}</span>`}</div>${w.memo ? `<p class="wm">${esc(w.memo)}</p>` : ''}
@@ -109,7 +112,7 @@ function book(){ if (open && !names().includes(open)) open = null; const w = S.w
 function page(s){ const a = items(s), L = lines[s]?.items, t = L?.length || totOf(s), miss = missing(s, a), n = a.reduce((c, x) => c + x.l.length, 0), sh = S.sheets[s]?.f, url = lines[s]?.url;
   return `<div class="sheet ${lookOf(s)}"><div class="top"><div><h2>${esc(s)}</h2><p class="sub">${n ? `${n}回・${yen(sum(a.flatMap(x => x.l)))}` : 'まだ回していません'}</p></div>${left(s) === 0 ? '<span class="comp">コンプ！</span>' : `<span class="cnt">${a.length}<small>${t ? ` / ${t}種` : '種'}</small></span>`}</div>
   <div class="grid">${a.map(x => `<div class="cell">${sticker(x.n, x.f, { tag: 'button', dup: x.l.length, at: `data-s="${esc(s)}" data-n="${esc(x.n)}"`, cls: peta === s + '|' + x.n ? 'peta' : '', love: wanted(s, x.n) })}<p>${esc(x.n)}</p></div>`).join('')}${miss.map(n => dot(s, n)).join('')}</div>${left(s) === 0 ? '' : wantTip(s, miss)}
-  <div class="dai"><label><span class="k">${sh ? '台紙の写真を変える' : '台紙の写真を貼る'}</span><input class="vh" type="file" accept="image/*" data-df="${esc(s)}"></label><button class="k lk of" data-look="${esc(s)}">ページの柄を変える</button>${/^https:\/\//.test(url || '') ? `<a class="k of" href="${esc(url)}" target="_blank" rel="noopener">公式ページを見る</a>` : ''}${sh ? `<button class="dp" data-dai="${esc(s)}">${img(sh, '台紙の写真')}</button>` : ''}</div></div>`; }
+  <div class="dai"><label><span class="k">${sh ? '台紙の写真を変える' : '台紙の写真を貼る'}</span><input class="vh" type="file" accept="image/*" data-df="${esc(s)}"></label><button class="k lk of" data-look="${esc(s)}">柄と背表紙を変える</button>${/^https:\/\//.test(url || '') ? `<a class="k of" href="${esc(url)}" target="_blank" rel="noopener">公式ページを見る</a>` : ''}${sh ? `<button class="dp" data-dai="${esc(s)}">${img(sh, '台紙の写真')}</button>` : ''}</div></div>`; }
 function total(){ const ym = today().slice(0, 7), m = S.spins.filter(x => x.d.startsWith(ym)), mo = {}; S.spins.forEach(x => { const k = x.d.slice(0, 7); mo[k] = (mo[k] || 0) + (+x.p || 0); });
   const bars = (r, c) => { const mx = Math.max(1, ...r.map(x => x[1])); return r.map(([l, v]) => `<div class="bar ${c}"><p><span>${esc(l)}</span><span>${yen(v)}</span></p><i style="width:${Math.max(3, v / mx * 100)}%"></i></div>`).join(''); };
   $('v-sum').innerHTML = !S.spins.length ? none : `<div class="sheet"><h2>今月つかった金額</h2><p class="fig">${sum(m).toLocaleString('ja-JP')}<small>円</small></p><p class="sub">${m.length}回まわした</p><div class="two"><div>今まで<b>${yen(sum(S.spins))}</b></div><div>まわした回数<b>${S.spins.length}回</b></div></div></div>
