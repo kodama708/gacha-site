@@ -19,9 +19,9 @@ const keys = async st => { const q = (await dbP).transaction(st).objectStore(st)
 const put = async ops => { const t = (await dbP).transaction(['kv', 'photos'], 'readwrite'); ops.forEach(([st, k, v]) => v === undefined ? t.objectStore(st).delete(k) : t.objectStore(st).put(v, k));
   return new Promise((ok, ng) => { t.oncomplete = ok; t.onerror = t.onabort = () => ng(t.error); }); };
 
-// 記録：spins（id・d 日付・s ガチャ・p 金額・n 当たったもの・f 写真のid・u 直した時刻）、tot 全◯種、sheets 台紙の写真、look ページの柄（c 色・k 柄）、wish まわしたいリスト（id・s ガチャ・p 金額・memo・f 写真・u）、del 消した記録
+// 記録：spins（id・d 日付・s ガチャ・p 金額・n 当たったもの・f 写真のid・u 直した時刻）、tot 全◯種、sheets 台紙の写真、look ページの柄（c 色・k 柄）、want 欲しいもの♡（s ガチャ・n 名前・on 付けているか）、wish まわしたいリスト（id・s ガチャ・p 金額・memo・f 写真・u）、del 消した記録
 // 控えの管理：rev 今の版、done 控え済みの版、sha 控えの目印、up 送り終えた写真、at 最後に控えた時刻
-let S = { spins: [], tot: {}, sheets: {}, look: {}, wish: [], del: {}, rev: 0, done: 0, sha: null, up: {}, at: 0 };
+let S = { spins: [], tot: {}, sheets: {}, look: {}, want: {}, wish: [], del: {}, rev: 0, done: 0, sha: null, up: {}, at: 0 };
 let cfg = { repo: 'kodama708/gacha-data', token: '' }, lines = {}, view = 'log', F = null, W = null, peta = null;
 const keep = () => ['kv', 'state', S];
 const photoIds = (o = S) => new Set([...o.spins.map(x => x.f), ...Object.values(o.sheets).map(x => x.f), ...o.wish.map(x => x.f)].filter(Boolean));
@@ -45,7 +45,7 @@ const sorted = () => S.spins.slice().sort((a, b) => b.d.localeCompare(a.d) || b.
 const spun = () => [...new Set(sorted().map(x => x.s))];
 const names = () => [...new Set([...spun(), ...Object.keys(lines)])];
 const totOf = s => S.tot[s]?.n || 0;
-const sticker = (n, f, o = {}) => { const h = hs(n), t = o.tag || 'span'; return `<${t} class="st ${f ? '' : 'rd'} ${o.cls || ''}" style="--r:${h % 9 - 4}deg;--c:${COL[h % 5]}" ${o.at || ''}>${f ? img(f, n) : `<span class="t">${esc(n || '？')}</span>`}${o.dup > 1 ? `<span class="dup">×${o.dup}</span>` : ''}</${t}>`; };
+const sticker = (n, f, o = {}) => { const h = hs(n), t = o.tag || 'span'; return `<${t} class="st ${f ? '' : 'rd'} ${o.cls || ''}" style="--r:${h % 9 - 4}deg;--c:${COL[h % 5]}" ${o.at || ''}>${f ? img(f, n) : `<span class="t">${esc(n || '？')}</span>`}${o.love ? HEART : ''}${o.dup > 1 ? `<span class="dup">×${o.dup}</span>` : ''}</${t}>`; };
 const items = s => { const m = new Map(); for (const x of sorted().filter(x => x.s === s).reverse()){ const o = m.get(x.n) || { n: x.n, l: [], f: '' }; o.l.push(x); if (x.f) o.f = x.f; m.set(x.n, o); }
   const L = lines[s]?.items || [], p = n => L.includes(n) ? L.indexOf(n) : 99; return [...m.values()].sort((a, b) => p(a.n) - p(b.n)); };
 const none = '<div class="sheet"><h2>まだ何も貼られていません</h2><p class="sub">「回した！」から、最初の1枚を貼れます。</p></div>';
@@ -67,6 +67,18 @@ $('v-log').addEventListener('toggle', e => { const k = e.target.dataset?.k; if (
 // tab：have あつめた／want まわしたい。want は、リスト（wish）と、ラインナップだけ入れてまだ回していないガチャ
 let open = null, wopen = null, tab = 'have', shelfY = 0, just = null; // just：いま貼ったばかりの記録（ガチャと日付）
 const unspun = () => { const h = new Set([...spun(), ...S.wish.map(w => w.s)]); return Object.keys(lines).filter(s => !h.has(s)); };
+// 欲しいもの♡：まだ出ていないものの丸を押すと付く。名前の書き方の小さな違いは気にしない
+const HEART = '<svg class="ht" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.500 2.500 12 2.500 8.300 2.500 5.400 4.700 3.200 7.500 3.200c1.800 0 3.500 1 4.500 2.600 1-1.600 2.700-2.600 4.500-2.600 2.800 0 5 2.200 5 5.100 0 3.700-2.500 7.200-9.500 12.700z"/></svg>';
+const key = s => plain(s) || s, same = (a, b) => key(a) === key(b), wk = (s, n) => key(s) + '|' + key(n), wanted = (s, n) => !!S.want[wk(s, n)]?.on;
+const wants = s => Object.values(S.want).filter(x => x.on && same(x.s, s)).map(x => x.n);
+const setWant = (S, s, n, on) => { S.want[wk(s, n)] = { s, n, on: on ? 1 : 0, u: Date.now() }; };
+const moveWants = (S, from, to) => { if (!same(from, to)) for (const x of Object.values(S.want).filter(x => x.on && same(x.s, from))){ setWant(S, to, x.n, 1); setWant(S, from, x.n, 0); } };
+const dot = (s, n) => n ? `<div class="cell"><button class="q nm${wanted(s, n) ? ' w' : ''}" data-ws="${esc(s)}" data-wn="${esc(n)}" aria-pressed="${wanted(s, n)}" aria-label="${esc(n)} 欲しい"><span>${esc(n)}</span>${HEART}</button></div>` : '<div class="cell"><div class="q">？</div></div>';
+// まだ出ていないもの：ラインナップがあれば全部の名前、なければ「欲しいもの」に書いた名前と「？」
+const missing = (s, a) => { const got = n => a.some(x => same(x.n, n)), L = lines[s]?.items; if (L) return L.filter(n => !got(n)); const w = wants(s).filter(n => !got(n)); return [...w, ...Array(Math.max(0, totOf(s) - a.length - w.length)).fill('')]; };
+const wantTip = (s, m) => (m.some(n => n) && !m.some(n => n && wanted(s, n)) ? '<p class="sub tp">欲しいものの丸を押すと、♡が付きます。</p>' : '') + (lines[s] ? '' : `<button class="k lk" data-wadd="${esc(s)}">♡ 欲しいものを書く</button>`);
+function addWant(s){ pop('<h2>欲しいもの</h2><form id="wa"><input class="i" id="wa-n" aria-label="欲しいものの名前" placeholder="名前"><button class="btn2 ok">♡ を付ける</button></form>');
+  $('wa').onsubmit = async e => { e.preventDefault(); const n = $('wa-n').value.trim(); if (!n) return; try { await commit(S => setWant(S, s, n, 1)); $('dlg').close(); redraw(); if (items(s).some(x => same(x.n, n))) toast('それは、もう持っています'); } catch (x){ pop(`<p>${esc(x.message)}</p>`); } }; }
 // ページの柄：色と柄の名前は、style.css の .c-◯◯ と .k-◯◯ に合わせる
 const LC = { cream: 'クリーム', pink: 'ピンク', sky: '水色', mint: 'ミント', lav: 'ラベンダー', navy: '紺' }, LK = { plain: '無地', dots: '水玉', check: 'チェック', stripe: 'ストライプ', star: '星空', grid: '方眼' };
 const skin = (c, k) => `lk-on c-${LC[c] ? c : 'cream'} k-${LK[k] ? k : 'plain'}`, lookOf = s => skin(S.look[s]?.c, S.look[s]?.k);
@@ -80,9 +92,9 @@ function pickLook(s){ let { c = 'cream', k = 'plain' } = S.look[s] || {};
 const left = s => { const a = items(s), L = lines[s]?.items; return L?.length ? L.filter(n => !a.some(x => x.n === n)).length : totOf(s) ? Math.max(0, totOf(s) - a.length) : null; };
 const cover = s => { const f = S.sheets[s]?.f || sorted().find(x => x.s === s && x.f)?.f, l = left(s); return `<button class="cv ${lookOf(s)}" data-open="${esc(s)}"><span class="ph" style="--c:${COL[hs(s) % 5]}">${f ? img(f, '') : ''}</span>${tab === 'have' && l != null ? `<span class="tag${l ? '' : ' all'}">${l ? `あと${l}種` : 'コンプ！'}</span>` : ''}<b>${esc(s)}</b></button>`; };
 function covers(){ const q = plain($('bq')?.value || ''); const hit = s => plain(s).includes(q); $('shelf').innerHTML = (tab === 'have' ? spun().filter(hit).map(cover) : [...S.wish.slice().reverse().filter(w => hit(w.s)).map(w => `<button class="cv" data-w="${esc(w.id)}"><span class="ph" style="--c:${COL[hs(w.s) % 5]}">${w.f ? img(w.f, '') : ''}</span><b>${esc(w.s)}</b></button>`), ...unspun().filter(hit).map(cover)]).join('') || '<p class="sub">見つかりませんでした。</p>'; fill(); }
-function wishPage(w){ const L = lines[w.s]?.items, url = lines[w.s]?.url;
+function wishPage(w){ const m = missing(w.s, []), url = lines[w.s]?.url;
   return `<div class="sheet"><div class="top"><h2>${esc(w.s)}</h2>${w.p === '' ? '' : `<span class="cnt">${yen(w.p)}</span>`}</div>${w.memo ? `<p class="wm">${esc(w.memo)}</p>` : ''}
-  ${L ? `<div class="grid">${L.map(n => `<div class="cell"><div class="q nm"><span>${esc(n)}</span></div></div>`).join('')}</div>` : ''}
+  ${m.length ? `<div class="grid">${m.map(n => dot(w.s, n)).join('')}</div>` : ''}${wantTip(w.s, m)}
   <div class="dai"><button class="k lk" data-wed>直す・消す</button>${/^https:\/\//.test(url || '') ? `<a class="k of" href="${esc(url)}" target="_blank" rel="noopener">公式ページを見る</a>` : ''}${w.f ? `<button class="dp" data-wph>${img(w.f, '写真')}</button>` : ''}</div></div>`; }
 const adding = () => view === 'book' && tab === 'want' && !open && !wopen;
 const fab = () => { $('new').hidden = ['form', 'wish', 'set'].includes(view); $('new').textContent = adding() ? '＋ まわしたい' : view === 'book' && just && open === just.s ? 'もう1回！' : '回した！'; };
@@ -94,9 +106,9 @@ function book(){ if (open && !names().includes(open)) open = null; const w = S.w
   // 上の切り替えと検索は .hd に入れて固定し、表紙だけをスクロールさせる
   $('v-book').innerHTML = `<div class="hd">${bar}${n > 6 ? '<input class="i" id="bq" type="search" placeholder="名前でさがす" aria-label="名前でさがす">' : ''}</div>` + (!n ? (tab === 'have' ? none : '<div class="sheet"><h2>まだ何も書いていません</h2><p class="sub">気になるガチャを見つけたら、「＋ まわしたい」から書いておけます。</p></div>') : '<div id="shelf"></div>');
   if ($('bq')){ $('bq').value = q; $('bq').oninput = covers; } if (n) covers(); }
-function page(s){ const a = items(s), L = lines[s]?.items, t = L?.length || totOf(s), miss = L ? L.filter(n => !a.some(x => x.n === n)) : Array(Math.max(0, t - a.length)).fill(''), n = a.reduce((c, x) => c + x.l.length, 0), sh = S.sheets[s]?.f, url = lines[s]?.url;
-  return `<div class="sheet ${lookOf(s)}"><div class="top"><div><h2>${esc(s)}</h2><p class="sub">${n ? `${n}回・${yen(sum(a.flatMap(x => x.l)))}` : 'まだ回していません'}</p></div>${t && !miss.length ? '<span class="comp">コンプ！</span>' : `<span class="cnt">${a.length}<small>${t ? ` / ${t}種` : '種'}</small></span>`}</div>
-  <div class="grid">${a.map(x => `<div class="cell">${sticker(x.n, x.f, { tag: 'button', dup: x.l.length, at: `data-s="${esc(s)}" data-n="${esc(x.n)}"`, cls: peta === s + '|' + x.n ? 'peta' : '' })}<p>${esc(x.n)}</p></div>`).join('')}${miss.map(n => `<div class="cell"><div class="q ${n ? 'nm' : ''}">${n ? `<span>${esc(n)}</span>` : '？'}</div></div>`).join('')}</div>
+function page(s){ const a = items(s), L = lines[s]?.items, t = L?.length || totOf(s), miss = missing(s, a), n = a.reduce((c, x) => c + x.l.length, 0), sh = S.sheets[s]?.f, url = lines[s]?.url;
+  return `<div class="sheet ${lookOf(s)}"><div class="top"><div><h2>${esc(s)}</h2><p class="sub">${n ? `${n}回・${yen(sum(a.flatMap(x => x.l)))}` : 'まだ回していません'}</p></div>${left(s) === 0 ? '<span class="comp">コンプ！</span>' : `<span class="cnt">${a.length}<small>${t ? ` / ${t}種` : '種'}</small></span>`}</div>
+  <div class="grid">${a.map(x => `<div class="cell">${sticker(x.n, x.f, { tag: 'button', dup: x.l.length, at: `data-s="${esc(s)}" data-n="${esc(x.n)}"`, cls: peta === s + '|' + x.n ? 'peta' : '', love: wanted(s, x.n) })}<p>${esc(x.n)}</p></div>`).join('')}${miss.map(n => dot(s, n)).join('')}</div>${left(s) === 0 ? '' : wantTip(s, miss)}
   <div class="dai"><label><span class="k">${sh ? '台紙の写真を変える' : '台紙の写真を貼る'}</span><input class="vh" type="file" accept="image/*" data-df="${esc(s)}"></label><button class="k lk of" data-look="${esc(s)}">ページの柄を変える</button>${/^https:\/\//.test(url || '') ? `<a class="k of" href="${esc(url)}" target="_blank" rel="noopener">公式ページを見る</a>` : ''}${sh ? `<button class="dp" data-dai="${esc(s)}">${img(sh, '台紙の写真')}</button>` : ''}</div></div>`; }
 function total(){ const ym = today().slice(0, 7), m = S.spins.filter(x => x.d.startsWith(ym)), mo = {}; S.spins.forEach(x => { const k = x.d.slice(0, 7); mo[k] = (mo[k] || 0) + (+x.p || 0); });
   const bars = (r, c) => { const mx = Math.max(1, ...r.map(x => x[1])); return r.map(([l, v]) => `<div class="bar ${c}"><p><span>${esc(l)}</span><span>${yen(v)}</span></p><i style="width:${Math.max(3, v / mx * 100)}%"></i></div>`).join(''); };
@@ -112,7 +124,7 @@ function chips(){ const s = F.s.trim(), n = spun().slice(0, 5), rest = names().l
   $('recent').hidden = !n.length && !rest; $('recent').firstElementChild.textContent = n.length ? '最近回したガチャ' : 'ガチャをえらぶ'; $('more').hidden = !rest; $('more').textContent = n.length ? 'ほかのガチャから選ぶ' : 'ガチャの一覧から選ぶ'; $('c-s').innerHTML = n.map(x => btn(x, x, x === s)).join('');
   $('c-p').innerHTML = [200, 300, 400, 500].map(p => btn(p + '円', p, +F.p === p)).join('');
   $('totL').style.display = lines[s] || totOf(s) && !F.id ? 'none' : '';
-  $('c-n').innerHTML = [...new Set([...(lines[s]?.items || []), ...items(s).map(x => x.n)])].map(n => btn(n, n, n === F.n.trim())).join('');
+  const has = items(s).map(x => x.n), all = [...(lines[s]?.items || []), ...has]; $('c-n').innerHTML = [...new Set([...all, ...wants(s).filter(n => !all.some(x => same(x, n)))])].map(n => btn((wanted(s, n) && !has.some(x => same(x, n)) ? '♡ ' : '') + n, n, n === F.n.trim())).join('');
   $('pic').innerHTML = (F.f ? sticker('写真', F.f) : '<span class="q">写真</span>') + `<span class="k">${F.f ? '写真を変える' : '写真をえらぶ'}</span>`; fill(); draft(); }
 function form(){ $('f-t').textContent = F.id ? '記録を直す' : '何が出た？'; $('ok').textContent = F.id ? '直す' : 'シールを貼る'; $('del').style.display = F.id ? '' : 'none'; $('del').textContent = '消す'; $('err').textContent = '';
   $('i-s').value = F.s; $('i-t').value = F.t; $('i-p').value = F.p; $('i-n').value = F.n; $('i-d').value = F.d; chips(); }
@@ -130,7 +142,9 @@ $('new').onclick = () => { if (adding()){ W = { id: '', s: '', p: '', memo: '', 
   F = { id: '', d: o && just?.s === o ? just.d : today(), s, t: s ? totOf(s) || '' : '', p, n: '', f: '', wid: w ? w.id : '' }; show('form');
   if (s && p !== '') $('nL').scrollIntoView({ block: 'start' }); };
 $('v-log').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; const x = S.spins.find(x => x.id === b.dataset.id); F = { ...x, t: totOf(x.s) || '' }; show('form'); };
-$('v-book').onclick = e => { const l = e.target.closest('[data-look]'); if (l) return pickLook(l.dataset.look);
+$('v-book').onclick = e => { const h = e.target.closest('[data-wn]'), a = e.target.closest('[data-wadd]'); if (a) return addWant(a.dataset.wadd);
+  if (h){ const { ws, wn } = h.dataset, on = !wanted(ws, wn); return commit(S => setWant(S, ws, wn, on)).then(redraw, x => pop(`<p>${esc(x.message)}</p>`)); }
+  const l = e.target.closest('[data-look]'); if (l) return pickLook(l.dataset.look);
   const o = e.target.closest('[data-open]'); if (o){ shelfY = $('v-book').scrollTop; open = o.dataset.open; return show('book'); }
   const t = e.target.closest('[data-tab]'); if (t){ tab = t.dataset.tab; if ($('bq')) $('bq').value = ''; return show('book'); }
   const c = e.target.closest('[data-w]'); if (c){ shelfY = $('v-book').scrollTop; wopen = c.dataset.w; return show('book'); }
@@ -165,20 +179,21 @@ $('v-book').onchange = async e => { const s = e.target.dataset.df, file = e.targ
 let saving = false;
 $('form').onsubmit = async e => { e.preventDefault(); if (saving) return; const f = F, s = f.s.trim(), n = f.n.trim();
   const er = !s ? 'ガチャの名前を入れてください。' : f.p === '' ? '金額を入れてください。' : !n ? '当たったものを入れてください。' : !f.d ? '回した日を入れてください。' : ''; $('err').textContent = er; if (er) return;
-  saving = true; const now = Date.now(), ops = [], was = left(s); let pid = f.f; if (pid.startsWith('data:')){ pid = newId(); ops.push(['photos', pid, f.f]); }
+  saving = true; const now = Date.now(), ops = [], was = left(s), from = S.wish.find(w => w.id === f.wid)?.s ?? s, love = !f.id && (wanted(s, n) || wanted(from, n)) && !S.spins.some(x => same(x.s, s) && same(x.n, n)); let pid = f.f; if (pid.startsWith('data:')){ pid = newId(); ops.push(['photos', pid, f.f]); }
   const x = { id: f.id || newId(), d: f.d, s, p: +f.p, n, f: pid, u: now };
   try { await commit(S => { if (!lines[s] && (+f.t || 0) !== (S.tot[s]?.n || 0) && (+f.t || f.id)) S.tot[s] = { n: +f.t || 0, u: now }; S.spins = f.id ? S.spins.map(y => y.id === x.id ? x : y) : S.spins.concat(x);
       // 回したら、まわしたいリストから外す。写真は、台紙がまだなければ台紙に使う
-      if (!f.id) for (const w of S.wish.filter(w => w.id === f.wid || plain(w.s) === plain(s))){ if (w.f && !S.sheets[s]) S.sheets[s] = { f: w.f, u: now }; S.wish = S.wish.filter(y => y !== w); S.del[w.id] = now; } }, ops);
-    if (f.id) show('log'); else { opened.set(x.d.slice(0, 4), true); opened.set(x.d.slice(0, 7), true); peta = s + '|' + n; open = s; just = { s, d: x.d }; wopen = null; tab = 'have'; shelfY = 0; show('book'); if (left(s) === 0 && was !== 0) setTimeout(() => { if (view === 'book' && open === s) party(items(s).length); }, 750); } } catch (x){ $('err').textContent = x.message; } saving = false; };
+      if (!f.id) for (const w of S.wish.filter(w => w.id === f.wid || plain(w.s) === plain(s))){ if (w.f && !S.sheets[s]) S.sheets[s] = { f: w.f, u: now }; S.wish = S.wish.filter(y => y !== w); S.del[w.id] = now; moveWants(S, w.s, s); } }, ops);
+    if (f.id) show('log'); else { opened.set(x.d.slice(0, 4), true); opened.set(x.d.slice(0, 7), true); peta = s + '|' + n; open = s; just = { s, d: x.d }; wopen = null; tab = 'have'; shelfY = 0; show('book'); const comp = left(s) === 0 && was !== 0, ok = () => view === 'book' && open === s, c = () => { if (comp && ok()) party(items(s).length); }; if (love || comp) setTimeout(() => { if (ok()) love ? party(0, n, c) : c(); }, 750); } } catch (x){ $('err').textContent = x.message; } saving = false; };
 $('del').onclick = async () => { const b = $('del'); if (b.textContent === '消す'){ b.textContent = '本当に消す'; return; } const id = F.id;
   try { await commit(S => { S.spins = S.spins.filter(x => x.id !== id); S.del[id] = Date.now(); }); show('log'); } catch (x){ $('err').textContent = x.message; } };
 
 // ---------- コンプの演出 ----------
 // 最後の1種を貼った瞬間に1回だけ：紙吹雪 → 金のはんこ。押すとすぐ消える
-function party(n){ const c = ['#b94f69', '#f0b429', '#8fc0cd', '#7fb98a', '#e79aa8', '#a88fd0'], r = (a, b) => a + Math.random() * (b - a), d = document.createElement('div'); d.className = 'party'; d.setAttribute('role', 'status');
-  d.innerHTML = Array.from({ length: 48 }, (_, i) => `<i style="left:${r(0, 100).toFixed(1)}%;background:${c[i % 6]};width:${r(7, 12).toFixed(0)}px;height:${r(9, 18).toFixed(0)}px;--x:${r(-70, 70).toFixed(0)}px;--t:${r(400, 1100).toFixed(0)}deg;animation-duration:${r(1.5, 2.3).toFixed(2)}s;animation-delay:${r(0, .5).toFixed(2)}s${i % 3 ? '' : ';border-radius:50%'}"></i>`).join('') + `<b><span>コンプ！</span><small>全${n}種</small></b>`;
-  const end = () => d.remove(); d.onclick = end; document.body.append(d); setTimeout(end, 3000); }
+// name があれば「欲しかったもの」の演出（ハートが舞う）。両方のときは、続けて出す
+function party(n, name, next){ const c = name ? ['#e0567a', '#f08ba4', '#f7b9c6', '#c9395f'] : ['#b94f69', '#f0b429', '#8fc0cd', '#7fb98a', '#e79aa8', '#a88fd0'], r = (a, b) => a + Math.random() * (b - a), d = document.createElement('div'); d.className = 'party' + (name ? ' love' : ''); d.setAttribute('role', 'status');
+  d.innerHTML = Array.from({ length: name ? 34 : 48 }, (_, i) => name ? `<i style="left:${r(0, 96).toFixed(1)}%;color:${c[i % 4]};width:${(i = r(16, 38)).toFixed(0)}px;height:${i.toFixed(0)}px;--x:${r(-60, 60).toFixed(0)}px;--t:${r(-40, 40).toFixed(0)}deg;animation-duration:${r(1.6, 2.5).toFixed(2)}s;animation-delay:${r(0, .6).toFixed(2)}s">${HEART}</i>` : `<i style="left:${r(0, 100).toFixed(1)}%;background:${c[i % 6]};width:${r(7, 12).toFixed(0)}px;height:${r(9, 18).toFixed(0)}px;--x:${r(-70, 70).toFixed(0)}px;--t:${r(400, 1100).toFixed(0)}deg;animation-duration:${r(1.5, 2.3).toFixed(2)}s;animation-delay:${r(0, .5).toFixed(2)}s${i % 3 ? '' : ';border-radius:50%'}"></i>`).join('') + (name ? `<b>${HEART}<span>やったね！</span><small>欲しかった<br>${esc(name)}</small></b>` : `<b><span>コンプ！</span><small>全${n}種</small></b>`);
+  const end = () => { if (!d.isConnected) return; d.remove(); next?.(); }; d.onclick = end; document.body.append(d); setTimeout(end, 3000); }
 
 // ---------- まわしたいリスト ----------
 const wpic = () => { $('w-pic').innerHTML = (W.f ? sticker('写真', W.f) : '<span class="q">写真</span>') + `<span class="k">${W.f ? '写真を変える' : '写真をえらぶ'}</span>`; fill(); draft(); };
@@ -191,7 +206,7 @@ $('w-form').onsubmit = async e => { e.preventDefault(); if (saving) return; cons
   if (S.wish.some(y => y.id !== w.id && plain(y.s) === plain(s))){ $('w-err').textContent = '同じ名前のガチャが、もうリストにあります。'; return; }
   saving = true; const ops = []; let pid = w.f; if (pid.startsWith('data:')){ pid = newId(); ops.push(['photos', pid, w.f]); }
   const x = { id: w.id || newId(), s, p: w.p === '' ? '' : +w.p, memo: w.memo.trim(), f: pid, u: Date.now() };
-  try { await commit(S => { S.wish = w.id ? S.wish.map(y => y.id === x.id ? x : y) : S.wish.concat(x); }, ops); tab = 'want'; if (!w.id){ wopen = null; shelfY = 0; } show('book'); toast(w.id ? '直しました' : 'リストに書きました'); } catch (x){ $('w-err').textContent = x.message; } saving = false; };
+  try { await commit(S => { if (w.id) moveWants(S, S.wish.find(y => y.id === w.id)?.s ?? s, s); S.wish = w.id ? S.wish.map(y => y.id === x.id ? x : y) : S.wish.concat(x); }, ops); tab = 'want'; if (!w.id){ wopen = null; shelfY = 0; } show('book'); toast(w.id ? '直しました' : 'リストに書きました'); } catch (x){ $('w-err').textContent = x.message; } saving = false; };
 $('w-del').onclick = async () => { const b = $('w-del'); if (b.textContent === '消す'){ b.textContent = '本当に消す'; return; } const id = W.id;
   try { await commit(S => { S.wish = S.wish.filter(x => x.id !== id); S.del[id] = Date.now(); }); wopen = null; tab = 'want'; show('book'); } catch (x){ $('w-err').textContent = x.message; } };
 
@@ -202,11 +217,11 @@ const api = (path, opt = {}) => fetch(`https://api.github.com/repos/${cfg.repo}$
 const why = r => r.status === 401 ? '鍵が使えません。期限が切れたかもしれません。' : r.status === 403 || r.status === 404 ? '鍵の許可か、控えの置き場所が合っていません。' : `控えに失敗しました（${r.status}）。あとでもう一度試します。`;
 async function read(path){ const r = await api(`/contents/${path}?t=${Date.now()}`); if (r.status === 404) return { sha: null, text: null }; if (!r.ok) throw new Error(why(r)); const j = await r.json(); return { sha: j.sha, raw: (j.content || '').replace(/\n/g, '') }; }
 const write = (path, content, message, sha) => api(`/contents/${path}`, { method: 'PUT', body: JSON.stringify({ message, content, ...(sha ? { sha } : {}) }) });
-const pack = s => ({ version: 1, spins: s.spins.slice().sort((a, b) => a.id < b.id ? -1 : 1), tot: s.tot, sheets: s.sheets, look: s.look, wish: s.wish, del: s.del });
+const pack = s => ({ version: 1, spins: s.spins.slice().sort((a, b) => a.id < b.id ? -1 : 1), tot: s.tot, sheets: s.sheets, look: s.look, want: s.want, wish: s.wish, del: s.del });
 // 2つの記録を合わせる。同じものは新しいほうを残す（片方が空でも、もう片方は消えない）
 function merge(a, b){ const newer = (x, y) => { const o = { ...x }; for (const k in y) if (!o[k] || y[k].u > o[k].u) o[k] = y[k]; return o; };
   const by = l => Object.fromEntries((l || []).map(x => [x.id, x])), del = { ...(b.del || {}) }; for (const k in a.del) del[k] = Math.max(del[k] || 0, a.del[k]);
-  return { spins: Object.values(newer(by(a.spins), by(b.spins))).filter(x => !(del[x.id] >= x.u)), tot: newer(a.tot, b.tot || {}), sheets: newer(a.sheets, b.sheets || {}), look: newer(a.look, b.look || {}), wish: Object.values(newer(by(a.wish), by(b.wish))).filter(x => !(del[x.id] >= x.u)).sort((x, y) => x.id < y.id ? -1 : 1), del }; }
+  return { spins: Object.values(newer(by(a.spins), by(b.spins))).filter(x => !(del[x.id] >= x.u)), tot: newer(a.tot, b.tot || {}), sheets: newer(a.sheets, b.sheets || {}), look: newer(a.look, b.look || {}), want: newer(a.want, b.want || {}), wish: Object.values(newer(by(a.wish), by(b.wish))).filter(x => !(del[x.id] >= x.u)).sort((x, y) => x.id < y.id ? -1 : 1), del }; }
 let busy = false, again = false, lastErr = '', timer;
 const later = () => { clearTimeout(timer); timer = setTimeout(sync, 1500); };
 async function sync(){

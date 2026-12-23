@@ -147,3 +147,15 @@ textarea.i{display:block;width:100%;margin-top:5px;padding:10px 12px;border:2px 
 /* ずかんの一覧：切り替えと検索は上に固定 */
 .hd{position:sticky;top:-4px;z-index:3;background:var(--desk);margin:-4px -14px 0;padding:4px 14px 12px}
 .hd .sw{margin:0}.hd #bq{margin:10px 0 0}
+/* 欲しいもの♡ */
+.ht{display:none;fill:#d6456b;stroke:#fff;stroke-width:1.8;stroke-linejoin:round;overflow:visible}
+button.q{width:100%;background:none;position:relative;cursor:pointer}
+.q.w{border:3px solid #d6456b;background:#fdeaee;color:#4a3d38}.q.w .ht,.st>.ht{display:block;position:absolute;width:30px;height:30px;top:-7px;right:-5px}
+.st>.ht{right:auto;left:-8px;top:-8px}
+.tp{margin-top:12px}
+.party.love i{top:auto;bottom:-44px;animation-name:rise}.party.love i .ht{display:block;width:100%;height:100%;fill:currentColor}
+.party.love b{background:radial-gradient(circle at 35% 30%,#ffe3ea,#f59ab1 60%,#e0567a);color:#5c1229;outline-color:#e0567a;width:236px;height:236px;padding:14px;text-align:center}
+.party.love b .ht{display:block;width:44px;height:44px;margin-bottom:2px}.party.love span{font-size:32px}.party.love small{font-size:15px;line-height:1.35;overflow-wrap:anywhere;max-height:64px;overflow:hidden}
+@keyframes rise{0%{opacity:0;transform:none}12%{opacity:1}80%{opacity:1}100%{opacity:0;transform:translate(var(--x),-106vh) rotate(var(--t))}}
+.dai label,.dai .of,.dai .lk{margin:0 20px 0 0}
+.lk{font-weight:700;font-size:15px;color:var(--blue);text-decoration:underline}
