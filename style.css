@@ -29,7 +29,7 @@ nav button[aria-current]{color:var(--pink);box-shadow:inset 0 4px 0 var(--pink)}
 .st img{display:block;width:100%;height:100%;object-fit:cover;border-radius:13px}
 .st.rd,.st.rd .t{border-radius:50%}
 .st .t{display:flex;width:100%;height:100%;align-items:center;justify-content:center;text-align:center;font-weight:900;font-size:13px;line-height:1.25;padding:6px;overflow:hidden;overflow-wrap:anywhere;background:var(--c)}
-.dup{position:absolute;right:-6px;top:-6px;background:var(--blue);color:#fff;font-weight:900;font-size:14px;line-height:1;padding:6px 8px;border-radius:14px;border:2px solid #fff}
+.dup{position:absolute;right:-6px;top:-6px;background:#3f7f92;color:#fff;font-weight:900;font-size:14px;line-height:1;padding:6px 8px;border-radius:14px;border:2px solid #fff}
 .row{display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1.5px dashed var(--line);padding:10px 0}
 .row b{display:block;font-weight:900;overflow-wrap:anywhere;line-height:1.35}.row span.g{font-size:14px;color:var(--mute);display:block;overflow-wrap:anywhere;line-height:1.4}
 .row .y{font-weight:700;white-space:nowrap}.day{margin:0 0 6px;font-weight:900;font-size:17px}
@@ -112,7 +112,7 @@ summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .wm{margin:10px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.lk{border:0;background:none;padding:0;min-height:44px}
 textarea.i{display:block;width:100%;margin-top:5px;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:#fff;font:inherit;font-weight:500;font-size:16px;color:inherit;line-height:1.6;resize:vertical}textarea:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 /* 表紙の角の印（あと◯種・コンプ！） */
-.tag{position:absolute;top:2px;right:2px;background:var(--page);color:var(--ink);font-weight:900;font-size:13px;line-height:1;padding:7px 9px;border-radius:14px;box-shadow:0 1px 3px #0003}
+.tag{position:absolute;top:2px;right:2px;background:#fdf7ea;color:#4a3d38;font-weight:900;font-size:13px;line-height:1;padding:7px 9px;border-radius:14px;box-shadow:0 1px 3px #0003}
 .tag.all{background:var(--pink);color:#fff;transform:rotate(5deg)}
 /* コンプの金色のはんこと演出 */
 .comp{color:#80590c;border-color:#c8961e;background:#fff3c9;box-shadow:inset 0 0 0 2px #fff}
@@ -124,3 +124,23 @@ textarea.i{display:block;width:100%;margin-top:5px;padding:10px 12px;border:2px 
 @keyframes fall{0%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0;transform:translate(var(--x),108vh) rotate(var(--t))}}
 @keyframes stamp{0%{opacity:0;transform:rotate(14deg) scale(2.8)}55%{opacity:1;transform:rotate(-9deg) scale(.93)}100%{opacity:1;transform:rotate(-9deg) scale(1)}}
 @media (prefers-reduced-motion:reduce){.party i{display:none}}
+/* ---------- ページの柄 ----------
+   色を変えるときは .c-◯◯ の中だけ。--page 地の色 / --pt 柄の色 / --ink など 文字の色（紺だけ明るくする） */
+.c-cream{--page:#fdf7ea;--pt:#f1e0bf}.c-pink{--page:#fdeaec;--pt:#f7d0d6}.c-sky{--page:#e4f1fb;--pt:#b9d9f0}
+.c-mint{--page:#e7f4e8;--pt:#c6e3c9}.c-lav{--page:#f0eafa;--pt:#dacff0}
+.c-pink,.c-sky,.c-mint,.c-lav{--line:#cdbfc0;--mute:#6b5c57;--blue:#33697a}
+.c-navy{--page:#2c3a5c;--pt:#43547f;--ink:#fdf7ea;--mute:#c9d1e6;--line:#66759d;--blue:#b0d8f2}
+.lk-on{background-color:var(--page);color:var(--ink)}
+.k-dots{background-image:radial-gradient(circle,var(--pt) 5px,transparent 5.6px),radial-gradient(circle,var(--pt) 5px,transparent 5.6px);background-size:36px 36px;background-position:0 0,18px 18px}
+.k-check{background-image:linear-gradient(90deg,color-mix(in srgb,var(--pt) 65%,transparent) 50%,transparent 50%),linear-gradient(color-mix(in srgb,var(--pt) 65%,transparent) 50%,transparent 50%);background-size:32px 32px}
+.k-stripe{background-image:repeating-linear-gradient(90deg,var(--pt) 0 10px,transparent 10px 26px)}
+.k-grid{background-image:linear-gradient(var(--pt) 1.5px,transparent 1.5px),linear-gradient(90deg,var(--pt) 1.5px,transparent 1.5px);background-size:20px 20px}
+.k-star{position:relative}.k-star>*{position:relative;z-index:1}.k-star>.tag{position:absolute}
+.k-star::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:var(--pt);--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cpath id='a' d='M20 10l3 7 7.500.7-5.700 5 1.700 7.400L20 26.200l-6.500 3.900 1.700-7.400-5.700-5 7.500-.7zM66 50l2.200 5 5.500.5-4.200 3.700 1.300 5.400-4.800-2.900-4.800 2.900 1.300-5.400-4.200-3.700 5.500-.5z'/%3E%3Ccircle cx='58' cy='18' r='2'/%3E%3Ccircle cx='26' cy='66' r='2.500'/%3E%3Ccircle cx='80' cy='32' r='1.500'/%3E%3Ccircle cx='46' cy='82' r='1.500'/%3E%3C/svg%3E");-webkit-mask:var(--m);mask:var(--m)}
+.c-navy.k-star{--pt:#666a62}
+.sheet .st .t{color:#4a3d38}.dai .lk{margin-right:0}
+.lh{margin:12px 0 4px;font-weight:900;font-size:14px}.lg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.lg button{border:2px solid var(--line);border-radius:12px;background:#fff;padding:4px 4px 6px;font-size:13px;font-weight:700}.lg button[aria-pressed=true]{border-color:var(--pink);background:var(--pale)}
+.lg i{display:block;height:34px;border-radius:7px;margin-bottom:3px}
+.pv{border-radius:12px;padding:12px 14px;margin-top:10px;border:1.5px solid var(--line)}.pv b{display:block;font-weight:900;font-size:15px;line-height:1.4}.pv span{font-size:13px;color:var(--mute)}
+#dlg{max-height:calc(100dvh - 24px - env(safe-area-inset-top));overflow:hidden auto}
