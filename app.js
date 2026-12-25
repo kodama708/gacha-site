@@ -54,7 +54,11 @@ const spun = () => [...new Set(sorted().map(x => x.s))];
 const names = () => [...new Set([...spun(), ...Object.keys(lines)])];
 const totOf = s => S.tot[s]?.n || 0;
 const sticker = (n, f, o = {}) => { const h = hs(n), t = o.tag || 'span'; return `<${t} class="st ${f ? '' : 'rd'} ${o.cls || ''}" style="--r:${h % 9 - 4}deg;--c:${COL[h % 5]}" ${o.at || ''}>${f ? img(f, n) : `<span class="t">${esc(n || '？')}</span>`}${o.love ? HEART : ''}${o.dup > 1 ? `<span class="dup">×${o.dup}</span>` : ''}</${t}>`; };
-const items = s => { const m = new Map(); for (const x of sorted().filter(x => x.s === s).reverse()){ const o = m.get(x.n) || { n: x.n, l: [], f: '' }; o.l.push(x); if (x.f) o.f = x.f; m.set(x.n, o); }
+// 当たったものの名前：ラインナップの中に、書き方だけが違う名前（ネコ／ねこ）が1つあれば、その名前とみなす。記録そのものは書き換えない
+// near：ひらがな・カタカナ、大文字・小文字、全角・半角、空白の違いだけをそろえる。記号は残す（♂と♀、★と☆などを、別のものとして数えるため）
+const near = s => s.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/\s/g, '');
+const canon = (s, n) => { const L = lines[s]?.items || []; if (L.includes(n)) return n; const c = L.filter(x => same(x, n)), d = c.length > 1 ? c.filter(x => near(x) === near(n)) : c; return d.length === 1 ? d[0] : n; };
+const items = s => { const m = new Map(), has = new Set(lines[s]?.items); for (const x of sorted().filter(x => x.s === s).reverse()){ const n = canon(s, x.n), k = has.has(n) ? '=' + n : near(n), o = m.get(k) || { n, l: [], f: '' }; o.l.push(x); if (x.f) o.f = x.f; m.set(k, o); }
   const L = lines[s]?.items || [], p = n => L.includes(n) ? L.indexOf(n) : 99; return [...m.values()].sort((a, b) => p(a.n) - p(b.n)); };
 const none = '<div class="sheet"><h2>まだ何も貼られていません</h2><p class="sub">「回した！」から、最初の1枚を貼れます。</p></div>';
 let tt; const toast = t => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => { $('toast').hidden = true; }, 2200); };
@@ -84,7 +88,7 @@ const setWant = (S, s, n, on) => { S.want[wk(s, n)] = { s, n, on: on ? 1 : 0, u:
 const moveWants = (S, from, to) => { if (from !== to && S.look[from] && !S.look[to]) S.look[to] = { ...S.look[from], u: Date.now() }; if (!same(from, to)) for (const x of Object.values(S.want).filter(x => x.on && same(x.s, from))){ setWant(S, to, x.n, 1); setWant(S, from, x.n, 0); } };
 const dot = (s, n) => n ? `<div class="cell"><button class="q nm${wanted(s, n) ? ' w' : ''}" data-ws="${esc(s)}" data-wn="${esc(n)}" aria-pressed="${wanted(s, n)}" aria-label="${esc(n)} 欲しい"><span>${esc(n)}</span>${HEART}</button></div>` : '<div class="cell"><div class="q">？</div></div>';
 // まだ出ていないもの：ラインナップがあれば全部の名前、なければ「欲しいもの」に書いた名前と「？」
-const missing = (s, a) => { const got = n => a.some(x => same(x.n, n)), L = lines[s]?.items; if (L) return L.filter(n => !got(n)); const w = wants(s).filter(n => !got(n)); return [...w, ...Array(Math.max(0, totOf(s) - a.length - w.length)).fill('')]; };
+const missing = (s, a) => { const got = n => a.some(x => same(x.n, n)), L = lines[s]?.items; if (L) return L.filter(n => !a.some(x => x.n === n)); const w = wants(s).filter(n => !got(n)); return [...w, ...Array(Math.max(0, totOf(s) - a.length - w.length)).fill('')]; };
 const wantTip = (s, m) => (m.some(n => n) && !m.some(n => n && wanted(s, n)) ? '<p class="sub tp">欲しいものの丸を押すと、♡が付きます。</p>' : '') + (lines[s] ? '' : `<button class="k lk" data-wadd="${esc(s)}">♡ 欲しいものを書く</button>`);
 function addWant(s){ pop('<h2>欲しいもの</h2><form id="wa"><input class="i" id="wa-n" aria-label="欲しいものの名前" placeholder="名前"><button class="btn2 ok">♡ を付ける</button></form>');
   $('wa').onsubmit = async e => { e.preventDefault(); const n = $('wa-n').value.trim(); if (!n) return; try { await commit(S => setWant(S, s, n, 1)); $('dlg').close(); redraw(); if (items(s).some(x => same(x.n, n))) toast('それは、もう持っています'); } catch (x){ pop(`<p>${esc(x.message)}</p>`); } }; }
@@ -149,7 +153,7 @@ function chips(){ const s = F.s.trim(), n = spun().slice(0, 5), rest = names().l
   $('recent').hidden = !n.length && !rest; $('recent').firstElementChild.textContent = n.length ? '最近回したガチャ' : 'ガチャをえらぶ'; $('more').hidden = !rest; $('more').textContent = n.length ? 'ほかのガチャから選ぶ' : 'ガチャの一覧から選ぶ'; $('c-s').innerHTML = n.map(x => btn(x, x, x === s)).join('');
   $('c-p').innerHTML = [200, 300, 400, 500].map(p => btn(p + '円', p, +F.p === p)).join('');
   $('totL').style.display = lines[s] || totOf(s) && !F.id ? 'none' : '';
-  const has = items(s).map(x => x.n), all = [...(lines[s]?.items || []), ...has]; $('c-n').innerHTML = [...new Set([...all, ...wants(s).filter(n => !all.some(x => same(x, n)))])].map(n => btn((wanted(s, n) && !has.some(x => same(x, n)) ? '♡ ' : '') + n, n, n === F.n.trim())).join('');
+  const has = items(s).map(x => x.n), typed = F.n.trim(), now = has.find(n => near(n) === near(typed)) ?? canon(s, typed), all = [...(lines[s]?.items || []), ...has]; $('c-n').innerHTML = [...new Set([...all, ...wants(s).filter(n => !all.some(x => same(x, n)))])].map(n => btn((wanted(s, n) && !has.some(x => same(x, n)) ? '♡ ' : '') + n, n, n === now)).join('');
   $('pic').innerHTML = (F.f ? sticker('写真', F.f) : '<span class="q">写真</span>') + `<span class="k">${F.f ? '写真を変える' : '写真をえらぶ'}</span>`; fill(); draft(); }
 function form(){ $('f-t').textContent = F.id ? '記録を直す' : '何が出た？'; $('ok').textContent = F.id ? '直す' : 'シールを貼る'; $('del').style.display = F.id ? '' : 'none'; $('del').textContent = '消す'; $('err').textContent = '';
   $('i-s').value = F.s; $('i-t').value = F.t; $('i-p').value = F.p; $('i-n').value = F.n; $('i-d').value = F.d; chips(); }
@@ -209,7 +213,7 @@ $('form').onsubmit = async e => { e.preventDefault(); if (saving) return; const 
   try { await commit(S => { if (!lines[s] && (+f.t || 0) !== (S.tot[s]?.n || 0) && (+f.t || f.id)) S.tot[s] = { n: +f.t || 0, u: now }; S.spins = f.id ? S.spins.map(y => y.id === x.id ? x : y) : S.spins.concat(x);
       // 回したら、まわしたいリストから外す。写真は、台紙がまだなければ台紙に使う
       if (!f.id) for (const w of S.wish.filter(w => w.id === f.wid || plain(w.s) === plain(s))){ if (w.f && !S.sheets[s]) S.sheets[s] = { f: w.f, u: now }; S.wish = S.wish.filter(y => y !== w); S.del[w.id] = now; moveWants(S, w.s, s); } }, ops);
-    if (f.id) show('log'); else { opened.set(x.d.slice(0, 4), true); opened.set(x.d.slice(0, 7), true); peta = s + '|' + n; open = s; just = { s, d: x.d }; wopen = null; tab = 'have'; shelfY = 0; show('book'); const comp = left(s) === 0 && was !== 0, ok = () => view === 'book' && open === s, c = () => { if (comp && ok()) party(items(s).length); }; if (love || comp) setTimeout(() => { if (ok()) love ? party(0, n, c) : c(); }, 750); } } catch (x){ $('err').textContent = x.message; } saving = false; };
+    if (f.id) show('log'); else { opened.set(x.d.slice(0, 4), true); opened.set(x.d.slice(0, 7), true); peta = s + '|' + items(s).find(y => y.l.some(z => z.id === x.id))?.n; open = s; just = { s, d: x.d }; wopen = null; tab = 'have'; shelfY = 0; show('book'); const comp = left(s) === 0 && was !== 0, ok = () => view === 'book' && open === s, c = () => { if (comp && ok()) party(items(s).length); }; if (love || comp) setTimeout(() => { if (ok()) love ? party(0, n, c) : c(); }, 750); } } catch (x){ $('err').textContent = x.message; } saving = false; };
 $('del').onclick = async () => { const b = $('del'); if (b.textContent === '消す'){ b.textContent = '本当に消す'; return; } const id = F.id;
   try { await commit(S => { S.spins = S.spins.filter(x => x.id !== id); S.del[id] = Date.now(); }); show('log'); } catch (x){ $('err').textContent = x.message; } };
 
